@@ -1,0 +1,518 @@
+import { AnimatePresence, motion } from 'motion/react'
+import QRCode from 'qrcode'
+import { useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Avatar } from '../components/Avatar'
+import { Icon } from '../components/Icon'
+import { ActionList, Sheet } from '../components/Sheet'
+import { WeekStrip } from '../components/WeekStrip'
+import {
+  acceptFriend,
+  cancelFriendRequest,
+  getUserByUsername,
+  rejectFriend,
+  requestFriend,
+  setBlocked,
+  setFriendFlags,
+  unfriend,
+} from '../data/api'
+import {
+  useBlocklist,
+  useFriendGroups,
+  useMutualFriends,
+  useProfileWeeks,
+  useUid,
+  useUser,
+  useUserInfo,
+  useWeekMedia,
+} from '../data/hooks'
+import type { FriendDoc, UserDoc } from '../data/types'
+import { errorMessage } from '../lib/errors'
+import { toast, useUI } from '../lib/ui'
+import { currentWeekId, weekNumber, weekRangeLabel } from '../lib/weeks'
+import { toStrip } from './Home'
+import { KeysSheet } from './Keys'
+import { RecapSheet } from './Recap'
+import './profile.css'
+
+export function ProfileByUsername() {
+  const { username } = useParams()
+  const [uid, setUid] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (!username) return
+    getUserByUsername(username.replace(/^@/, ''))
+      .then(setUid)
+      .catch(() => setUid(null))
+  }, [username])
+  if (uid === undefined) return null
+  if (uid === null)
+    return (
+      <div className="empty-state">
+        <h3>No one here</h3>
+        <p>We couldn't find @{username}.</p>
+      </div>
+    )
+  return <Navigate to={`/u/${uid}`} replace />
+}
+
+export function Profile() {
+  const params = useParams()
+  const me = useUid()
+  const uid = params.uid ?? me
+  const isMe = uid === me
+  const { data: user, loading } = useUser(uid)
+  const { data: info } = useUserInfo(uid)
+  const { byId } = useFriendGroups()
+  const friend = uid ? byId.get(uid) : undefined
+  const isFriend = friend?.status === 'accepted'
+  const canSee = isMe || isFriend
+  const weeksQ = useProfileWeeks(canSee ? uid : null)
+  const [share, setShare] = useState(false)
+  const [keys, setKeys] = useState(false)
+  const [recap, setRecap] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const navigate = useNavigate()
+  const openComposer = useUI((s) => s.openComposer)
+  const thisWeek = currentWeekId()
+
+  const weeks = (() => {
+    const list = [...(weeksQ.data?.weeks ?? [])]
+    if (isMe && !list.includes(thisWeek)) list.push(thisWeek)
+    return list.sort().reverse()
+  })()
+
+  if (!uid) return null
+  if (!loading && !user)
+    return (
+      <div className="page-wrap">
+        <div className="empty-state">
+          <Icon name="profile" size={40} stroke={1.3} />
+          <h3>Profile unavailable</h3>
+          <p>This account doesn't exist or isn't visible to you.</p>
+        </div>
+      </div>
+    )
+
+  return (
+    <div className="page-wrap profile">
+      <header className="prof-head">
+        <div className="prof-names">
+          <motion.h1
+            className="display prof-username"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {user?.username ?? <span className="skel" style={{ display: 'inline-block', width: 220, height: 50, borderRadius: 10 }} />}
+          </motion.h1>
+          {user?.fullName && <p className="prof-fullname">{user.fullName}</p>}
+        </div>
+        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }}>
+          <Avatar user={user} size={96} />
+        </motion.div>
+      </header>
+
+      <ul className="prof-stats">
+        <li>
+          <Icon name="calendar" size={19} />
+          Weeks Posted: {info?.numWeeksPosted ?? weeksQ.data?.weeks.length ?? '—'}
+        </li>
+        {info?.homebase && (
+          <li>
+            <Icon name="building" size={19} />
+            Homebase: {info.homebase}
+          </li>
+        )}
+        {info?.lastLocation && (
+          <li>
+            <Icon name="location" size={19} />
+            Last photo: {info.lastLocation}
+          </li>
+        )}
+        {!isMe && <MutualLine uid={uid} />}
+      </ul>
+
+      <div className="prof-actions">
+        {isMe ? (
+          <>
+            <button className="pill" onClick={() => setRecap(true)}>
+              Recaps
+            </button>
+            <button className="pill" onClick={() => setShare(true)}>
+              Share Profile
+            </button>
+            <button className="pill" onClick={() => setKeys(true)} title="Manage keys">
+              <Icon name="key" size={18} /> Keys
+            </button>
+            <Link className="pill prof-gear" to="/settings" aria-label="Settings">
+              <Icon name="gear" size={20} />
+            </Link>
+          </>
+        ) : (
+          <>
+            <RelationButton uid={uid} friend={friend} user={user} />
+            {isFriend && (
+              <button className="pill" onClick={() => navigate(`/messages/to/${uid}`)}>
+                Message
+              </button>
+            )}
+            <button className="pill prof-gear" onClick={() => setMenu(true)} aria-label="More">
+              <Icon name="more" size={20} />
+            </button>
+          </>
+        )}
+      </div>
+
+      {!isMe && isFriend && (friend?.hasGivenKey || friend?.hasReceivedKey) && (
+        <div className="prof-keys">
+          {friend?.hasReceivedKey && (
+            <span>
+              <Icon name="key" size={16} /> {user?.username} gave you a key — you can see their whole history.
+            </span>
+          )}
+          {friend?.hasGivenKey && (
+            <span>
+              <Icon name="key" size={16} /> You gave {user?.username} your key.
+            </span>
+          )}
+        </div>
+      )}
+
+      {!canSee ? (
+        <div className="empty-state prof-locked">
+          <Icon name="lock" size={36} stroke={1.4} />
+          <h3>Friends only</h3>
+          <p>Become friends with {user?.username ?? 'them'} to see their weeks.</p>
+        </div>
+      ) : weeksQ.isLoading ? (
+        <div className="prof-weeks">
+          {[0, 1].map((i) => (
+            <div key={i} className="prof-week">
+              <span className="skel" style={{ width: 160, height: 18, borderRadius: 6, display: 'block', marginBottom: 12 }} />
+              <span className="skel" style={{ width: '70%', height: 176, borderRadius: 12, display: 'block' }} />
+            </div>
+          ))}
+        </div>
+      ) : weeksQ.error && !isMe ? (
+        <div className="empty-state">
+          <p>{errorMessage(weeksQ.error, "Couldn't load weeks.")}</p>
+        </div>
+      ) : weeks.length === 0 ? (
+        <div className="empty-state">
+          <Icon name="image" size={36} stroke={1.4} />
+          <h3>No weeks yet</h3>
+        </div>
+      ) : (
+        <div className="prof-weeks">
+          {weeks.map((w, i) => (
+            <WeekSection
+              key={w}
+              uid={uid}
+              weekId={w}
+              index={i}
+              isMe={isMe}
+              lockedHint={!isMe && !friend?.hasReceivedKey && i >= 4}
+              onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
+            />
+          ))}
+          {!isMe && !friend?.hasReceivedKey && (
+            <div className="prof-keyhint">
+              <Icon name="key" size={22} />
+              <p>
+                Friends can see the latest 4 weeks. Ask {user?.username} for a key to see everything.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      <ShareProfileSheet open={share} onClose={() => setShare(false)} user={user} />
+      {isMe && <KeysSheet open={keys} onClose={() => setKeys(false)} />}
+      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} />}
+      {!isMe && <ProfileMenu open={menu} onClose={() => setMenu(false)} uid={uid} friend={friend} user={user} />}
+    </div>
+  )
+}
+
+function MutualLine({ uid }: { uid: string }) {
+  const { data } = useMutualFriends(uid)
+  if (!data?.length) return null
+  return (
+    <li className="prof-mutual">
+      <span className="prof-mutual-stack">
+        {data.slice(0, 3).map((m) => (
+          <MiniAvatar key={m} uid={m} />
+        ))}
+      </span>
+      {data.length} mutual {data.length === 1 ? 'friend' : 'friends'}
+    </li>
+  )
+}
+
+function MiniAvatar({ uid }: { uid: string }) {
+  const { data } = useUser(uid)
+  return <Avatar user={data} size={22} />
+}
+
+function WeekSection({
+  uid,
+  weekId,
+  index,
+  isMe,
+  lockedHint,
+  onAdd,
+}: {
+  uid: string
+  weekId: string
+  index: number
+  isMe: boolean
+  lockedHint: boolean
+  onAdd?: () => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(index < 3)
+  useEffect(() => {
+    if (visible || !ref.current) return
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && setVisible(true), { rootMargin: '600px' })
+    io.observe(ref.current)
+    return () => io.disconnect()
+  }, [visible])
+  const { data: items, error } = useWeekMedia(visible ? uid : null, weekId)
+  const openViewer = useUI((s) => s.openViewer)
+  const navigate = useNavigate()
+  const [menu, setMenu] = useState(false)
+  const [recap, setRecap] = useState(false)
+  const locked = !!error || (lockedHint && !items?.length)
+
+  if (visible && items && items.length === 0 && !onAdd && !error) return null
+
+  return (
+    <motion.section
+      ref={ref}
+      className="prof-week"
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: '-40px' }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <div className="prof-week-head">
+        <b>Week {weekNumber(weekId)}</b>
+        <span className="muted">{weekRangeLabel(weekId)}</span>
+        <button className="icon-btn sm prof-week-more" onClick={() => setMenu(true)} aria-label="Week options">
+          <Icon name="more" size={20} />
+        </button>
+      </div>
+      <div className="prof-week-strip">
+        {locked ? (
+          <div className="prof-week-locked">
+            <Icon name="key" size={18} /> This week needs a key
+          </div>
+        ) : !items ? (
+          <div className="home-strip-skel">
+            <span className="skel" />
+            <span className="skel" />
+          </div>
+        ) : (
+          <WeekStrip
+            items={toStrip(items)}
+            size="lg"
+            onOpen={(i) => openViewer({ items, index: i, context: `Week ${weekNumber(weekId)}` })}
+            onAdd={onAdd}
+          />
+        )}
+      </div>
+      <Sheet open={menu} onClose={() => setMenu(false)} title={`Week ${weekNumber(weekId)}`} width={380}>
+        <ActionList
+          actions={[
+            {
+              label: 'Play this week',
+              icon: 'play',
+              hidden: !items?.length,
+              onClick: () => {
+                setMenu(false)
+                openViewer({ items: items!, index: 0, context: `Week ${weekNumber(weekId)}` })
+              },
+            },
+            {
+              label: "See friends' posts this week",
+              icon: 'friends',
+              onClick: () => navigate(weekId === currentWeekId() ? '/' : `/?week=${weekId}`),
+            },
+            { label: 'Add photos', icon: 'plus', hidden: !onAdd, onClick: () => (setMenu(false), onAdd?.()) },
+            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), setRecap(true)) },
+          ]}
+        />
+      </Sheet>
+      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} initialWeek={weekId} />}
+    </motion.section>
+  )
+}
+
+function RelationButton({ uid, friend, user }: { uid: string; friend?: FriendDoc; user?: UserDoc | null }) {
+  const [busy, setBusy] = useState(false)
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    setBusy(true)
+    try {
+      await fn()
+      if (ok) toast(ok)
+    } catch (err) {
+      toast(errorMessage(err), 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const status = friend?.status
+  return (
+    <AnimatePresence mode="popLayout" initial={false}>
+      <motion.span key={status ?? 'none'} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9 }} style={{ display: 'flex', gap: 8 }}>
+        {status === 'accepted' ? (
+          <button className="pill ghost" disabled>
+            <Icon name="check" size={17} stroke={2.4} /> Friends
+          </button>
+        ) : status === 'outboundRequestPending' ? (
+          <button className="pill ghost" disabled={busy} onClick={() => run(() => cancelFriendRequest(uid))}>
+            Requested
+          </button>
+        ) : status === 'inboundRequestPending' ? (
+          <>
+            <button className="pill solid" disabled={busy} onClick={() => run(() => acceptFriend(uid), `You and ${user?.username} are now friends`)}>
+              Accept
+            </button>
+            <button className="pill" disabled={busy} onClick={() => run(() => rejectFriend(uid))}>
+              Decline
+            </button>
+          </>
+        ) : (
+          <button
+            className="pill solid"
+            disabled={busy || user?.friendRequestsLocked}
+            onClick={() => run(() => requestFriend(uid), 'Request sent')}
+          >
+            <Icon name="user-plus" size={18} /> {user?.friendRequestsLocked ? 'Requests locked' : 'Add friend'}
+          </button>
+        )}
+      </motion.span>
+    </AnimatePresence>
+  )
+}
+
+function ProfileMenu({
+  open,
+  onClose,
+  uid,
+  friend,
+  user,
+}: {
+  open: boolean
+  onClose: () => void
+  uid: string
+  friend?: FriendDoc
+  user?: UserDoc | null
+}) {
+  const blocked = useBlocklist().has(uid)
+  const { keysGiven } = useFriendGroups()
+  const [confirm, setConfirm] = useState<null | 'unfriend' | 'block'>(null)
+  const isFriend = friend?.status === 'accepted'
+  const run = async (fn: () => Promise<unknown>, ok?: string) => {
+    try {
+      await fn()
+      if (ok) toast(ok)
+      setConfirm(null)
+      onClose()
+    } catch (err) {
+      toast(errorMessage(err), 'error')
+    }
+  }
+  const name = user?.username ?? 'them'
+  return (
+    <Sheet open={open} onClose={() => (setConfirm(null), onClose())} title={confirm ? (confirm === 'block' ? `Block ${name}?` : `Unfriend ${name}?`) : name} width={400}>
+      {confirm ? (
+        <>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {confirm === 'block'
+              ? `${name} won't be able to find you, see your weeks or message you.`
+              : `You'll stop seeing each other's weeks. You can add them again later.`}
+          </p>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="pill ghost block" onClick={() => setConfirm(null)}>
+              Cancel
+            </button>
+            <button
+              className="pill block"
+              style={{ background: 'var(--red)', borderColor: 'var(--red)', color: '#fff' }}
+              onClick={() => (confirm === 'block' ? run(() => setBlocked(uid, true), 'Blocked') : run(() => unfriend(uid), 'Unfriended'))}
+            >
+              {confirm === 'block' ? 'Block' : 'Unfriend'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <ActionList
+          actions={[
+            {
+              label: friend?.hasGivenKey ? 'Take back your key' : 'Give your key',
+              icon: 'key',
+              hidden: !isFriend,
+              onClick: () => {
+                if (!friend?.hasGivenKey && keysGiven.length >= 1)
+                  return toast('Free accounts can give one key — take back your other key first.', 'error')
+                void run(() => setFriendFlags(uid, { hasGivenKey: !friend?.hasGivenKey }), friend?.hasGivenKey ? 'Key taken back' : `${name} can now see all your weeks`)
+              },
+            },
+            {
+              label: friend?.hasMutedInFeed ? 'Unmute in feed' : 'Mute in feed',
+              icon: 'eye-off',
+              hidden: !isFriend,
+              onClick: () => run(() => setFriendFlags(uid, { hasMutedInFeed: !friend?.hasMutedInFeed })),
+            },
+            {
+              label: friend?.hasDisabledPostNotifications ? 'Turn on post notifications' : 'Turn off post notifications',
+              icon: 'bell',
+              hidden: !isFriend,
+              onClick: () => run(() => setFriendFlags(uid, { hasDisabledPostNotifications: !friend?.hasDisabledPostNotifications })),
+            },
+            {
+              label: 'Copy profile link',
+              icon: 'link',
+              hidden: !user?.username,
+              onClick: () => run(() => navigator.clipboard.writeText(`https://retro.app/u/${user!.username}`), 'Link copied'),
+            },
+            { label: 'Unfriend', icon: 'close', hidden: !isFriend, danger: true, onClick: () => setConfirm('unfriend') },
+            blocked
+              ? { label: 'Unblock', icon: 'check', onClick: () => run(() => setBlocked(uid, false), 'Unblocked') }
+              : { label: 'Block', icon: 'eye-off', danger: true, onClick: () => setConfirm('block') },
+          ]}
+        />
+      )}
+    </Sheet>
+  )
+}
+
+function ShareProfileSheet({ open, onClose, user }: { open: boolean; onClose: () => void; user?: UserDoc | null }) {
+  const [qr, setQr] = useState<string>('')
+  const url = user?.username ? `https://retro.app/u/${user.username}` : ''
+  useEffect(() => {
+    if (!open || !url) return
+    QRCode.toDataURL(url, { margin: 1, width: 560, color: { dark: '#000000', light: '#ffffff' } }).then(setQr)
+  }, [open, url])
+  return (
+    <Sheet open={open} onClose={onClose} title="Share profile" width={420}>
+      <div className="share-prof">
+        <motion.div className="share-qr" initial={{ rotate: -4, scale: 0.9 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: 'spring', stiffness: 260, damping: 18 }}>
+          {qr && <img src={qr} alt="Profile QR code" />}
+          <span className="share-qr-avatar">
+            <Avatar user={user} size={56} />
+          </span>
+        </motion.div>
+        <b className="display share-name">{user?.username}</b>
+        <p className="muted">Friends can scan this to add you.</p>
+        <button
+          className="pill solid block lg"
+          onClick={() => navigator.clipboard.writeText(url).then(() => toast('Link copied'))}
+        >
+          <Icon name="link" size={18} /> Copy link
+        </button>
+      </div>
+    </Sheet>
+  )
+}

@@ -37,12 +37,24 @@ function ViewerInner() {
     (delta: number) => {
       const next = index + delta
       if (next < 0) return
-      if (next >= items.length) return close()
+      if (next >= items.length) {
+        if (viewer.onEnd) {
+          setDir(1)
+          viewer.onEnd()
+          return
+        }
+        return close()
+      }
       setDir(delta)
       setIndex(next)
     },
-    [index, items.length, close, setIndex],
+    [index, items.length, close, setIndex, viewer],
   )
+
+  useEffect(() => {
+    if (item) viewer.onShow?.(item, index)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id])
 
   // keyboard
   useEffect(() => {

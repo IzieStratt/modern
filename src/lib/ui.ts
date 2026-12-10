@@ -8,6 +8,10 @@ export type ViewerState = {
   index: number
   /** Optional label in the header, e.g. "Week 27" or an album name */
   context?: string
+  /** Called when the user advances past the last item (e.g. jump to next friend). */
+  onEnd?: () => void
+  /** Called when an item is shown (e.g. to mark a week as seen). */
+  onShow?: (item: MediaDoc, index: number) => void
 }
 
 type Toast = { id: number; text: string; tone?: 'default' | 'error' }

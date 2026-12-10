@@ -1,0 +1,281 @@
+.home-head {
+  margin-bottom: 18px;
+}
+.home-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.home-title {
+  margin: 0;
+  font-size: 64px;
+}
+.home-weeknav {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+  margin-top: 8px;
+}
+.home-head-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+.home-mobile-only {
+  display: none;
+}
+.home-range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 0 2px;
+  color: var(--muted);
+  font-size: 15.5px;
+  font-weight: 500;
+}
+.home-today {
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--fill);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.home-mine {
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  margin: 0 calc(var(--gutter) * -1) 36px;
+}
+.home-mine > .strip-wrap {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.home-strip-skel {
+  display: flex;
+  gap: 2px;
+  padding: 0 var(--gutter);
+}
+.home-strip-skel span {
+  width: 132px;
+  height: 176px;
+}
+.home-strip-skel span:first-child {
+  border-radius: 12px 0 0 12px;
+}
+.home-strip-skel span:last-child {
+  border-radius: 0 12px 12px 0;
+}
+
+/* On this week */
+.otw {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: 150px;
+  height: 176px;
+  border-radius: 14px;
+  background: var(--fill);
+  margin-right: var(--gutter);
+}
+.otw-stack {
+  position: relative;
+  width: 64px;
+  height: 80px;
+}
+.otw-stack > span {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 2px solid var(--bg);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+.otw-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.otw-text small {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.otw-text b {
+  font-size: 30px;
+  margin-top: 2px;
+}
+
+.home-lockbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: -12px 0 28px;
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--ink);
+  color: var(--bg);
+  text-align: left;
+  font-size: 15px;
+}
+.home-lockbar span {
+  flex: 1;
+}
+
+/* Friend cards */
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 28px 20px;
+}
+.fcard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.fcard-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 600;
+  font-size: 16.5px;
+  align-self: flex-start;
+  max-width: 100%;
+}
+.fcard-who span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fcard-card {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--r-card);
+  overflow: hidden;
+  background: var(--fill);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
+  transition: box-shadow 0.3s;
+}
+.fcard-card:hover {
+  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.35);
+}
+.fcard-img {
+  position: absolute;
+  inset: 0;
+}
+.fcard-badge {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.fcard-count {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 10px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.fcard-card:hover .fcard-count {
+  opacity: 1;
+  transform: none;
+}
+.fcard-ticks {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  top: 8px;
+  display: flex;
+  gap: 3px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.fcard-card:hover .fcard-ticks {
+  opacity: 1;
+}
+.fcard-ticks i {
+  flex: 1;
+  height: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.4);
+}
+.fcard-ticks i.on {
+  background: #fff;
+}
+.fcard-card.locked {
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.08), transparent 50%),
+    linear-gradient(160deg, #2a2a2a, #0f0f0f);
+  color: #fff;
+}
+.fcard-lock {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 20px;
+  text-align: center;
+}
+.fcard-lock b {
+  font-size: 17px;
+  margin-top: 6px;
+}
+.fcard-lock small {
+  font-size: 13px;
+  opacity: 0.7;
+}
+.home-muted {
+  margin-top: 32px;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.home-muted a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .home-mobile-only {
+    display: inline-grid;
+  }
+  .home-title {
+    font-size: 46px;
+  }
+  .home-weeknav {
+    display: none;
+  }
+  /* phone: horizontal carousel like the app */
+  .home-grid {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    gap: 16px;
+    margin: 0 -16px;
+    padding: 0 16px;
+    scrollbar-width: none;
+  }
+  .home-grid .fcard {
+    flex: none;
+    width: 62vw;
+    scroll-snap-align: start;
+  }
+}
