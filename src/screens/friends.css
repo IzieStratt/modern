@@ -1,0 +1,140 @@
+.fr-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 10px 0 18px;
+  border-radius: 16px;
+  background: var(--fill);
+  color: var(--muted);
+  margin-bottom: 28px;
+  transition: box-shadow 0.15s;
+}
+.fr-search:focus-within {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.fr-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 16.5px;
+  color: var(--ink);
+}
+kbd {
+  font: 600 12px var(--font-ui);
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--fill-2);
+  background: var(--bg);
+  color: var(--muted);
+}
+.fr-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 48px;
+  align-items: start;
+}
+.fr-tabs {
+  display: none;
+}
+.fr-side {
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  position: sticky;
+  top: 24px;
+}
+.fr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  column-gap: 24px;
+}
+.fr-row-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+}
+.fr-badges {
+  display: flex;
+  gap: 6px;
+  color: var(--muted);
+}
+.fr-row .icon-btn {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.fr-row:hover .icon-btn {
+  opacity: 1;
+}
+.fr-filter {
+  height: 42px;
+  font-size: 15px;
+  margin-bottom: 8px;
+  max-width: 320px;
+}
+.fr-sub {
+  margin: 18px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.fr-none {
+  margin: 0;
+  font-size: 14.5px;
+}
+.fr-hidden {
+  display: inline-block;
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.fr-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11.5px;
+}
+.fr-results {
+  max-width: 640px;
+}
+.fr-invite-row {
+  display: flex;
+  gap: 8px;
+  margin: 18px 0 10px;
+}
+
+@media (max-width: 1000px) {
+  .fr-cols {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .fr-tabs {
+    display: flex;
+  }
+  .fr-side {
+    position: static;
+  }
+  .fr-main,
+  .fr-panel {
+    display: none;
+  }
+  .fr-main.show,
+  .fr-panel.show {
+    display: block;
+  }
+  .fr-row .icon-btn {
+    opacity: 1;
+  }
+}
