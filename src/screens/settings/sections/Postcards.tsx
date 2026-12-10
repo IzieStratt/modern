@@ -45,7 +45,8 @@ export function PostcardsSection() {
 }
 
 function AddressForm({ stored }: { stored: PrivateSettings['address'] }) {
-  const saved: Address = { ...EMPTY, ...stored }
+  // The Android app stores missing lines as null; treat those as empty strings.
+  const saved = Object.fromEntries(KEYS.map((k) => [k, (stored as Partial<Address> | undefined)?.[k] ?? ''])) as Address
   const [draft, setDraft] = useState<Address | null>(null)
   const [busy, setBusy] = useState<'save' | 'clear' | null>(null)
   const a = draft ?? saved

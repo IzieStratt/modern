@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router'
 import { useFriendGroups } from '../data/hooks'
 import { useUsers } from '../screens/messages/data'
 import { logout } from '../lib/auth'
+import { hasModifier, isTyping } from '../lib/keys'
 import { useTheme } from '../lib/theme'
 import { useUI } from '../lib/ui'
 import { Avatar } from './Avatar'
@@ -67,11 +68,6 @@ export const SHORTCUT_GROUPS: { title: string; items: [keys: string[], label: st
   },
 ]
 
-function typing(e: KeyboardEvent) {
-  const t = e.target as HTMLElement | null
-  return !!t && (t.isContentEditable || !!t.closest('input, textarea, select, [contenteditable]'))
-}
-
 /** Global keyboard shortcuts, the `?` cheat sheet and the ⌘K palette. */
 export function Shortcuts() {
   const navigate = useNavigate()
@@ -88,7 +84,7 @@ export function Shortcuts() {
         setPalette((p) => !p)
         return
       }
-      if (e.metaKey || e.ctrlKey || e.altKey || typing(e)) return
+      if (hasModifier(e) || isTyping(e)) return
       const ui = useUI.getState()
       // The viewer and sheets own the keyboard while open.
       if (ui.viewer || ui.composer || document.querySelector('.sheet-root')) return
@@ -96,14 +92,13 @@ export function Shortcuts() {
         window.clearTimeout(chordTimer.current)
         setChord(false)
         const g = GOTO[e.key.toLowerCase()]
-        if (g) {
-          e.preventDefault()
-          navigate(g.to)
-        }
+        e.preventDefault()
+        if (g) navigate(g.to)
         return
       }
       switch (e.key) {
         case 'g':
+          e.preventDefault()
           setChord(true)
           chordTimer.current = window.setTimeout(() => setChord(false), 1200)
           break
@@ -133,8 +128,10 @@ export function Shortcuts() {
           break
       }
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Capture phase: runs before page-level handlers, which skip events we've
+    // already consumed (e.defaultPrevented) — e.g. the H in "G then H" on Rewind.
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [chord, navigate, location.pathname])
 
   return (

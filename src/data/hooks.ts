@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { collection, collectionGroup, limit, onSnapshot, orderBy, query, where, type QuerySnapshot } from 'firebase/firestore'
+import { collection, collectionGroup, getCountFromServer, limit, onSnapshot, orderBy, query, where, type QuerySnapshot } from 'firebase/firestore'
 import { useEffect, useMemo, useState } from 'react'
 import { auth, db } from '../lib/firebase'
 import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
-import { useLiveDoc, useLiveQuery } from './live'
+import { useLiveDoc, useLiveQuery, useRetryToken } from './live'
 import type {
   ActivityDoc,
   CommentDoc,
@@ -246,6 +246,31 @@ export function useJournalMedia(id: string | null | undefined) {
   )
 }
 
+/** Most recent uploads only — enough for album list recency and unseen dots. */
+export function useJournalRecent(id: string | null | undefined, n = 12) {
+  return useLiveQuery<MediaDoc>(
+    id ? `journalRecent:${id}:${n}` : null,
+    () => query(collection(db, `journals/${id}/media`), orderBy('uploadedAt', 'desc'), limit(n)),
+    (snap) => snap.docs.map((d) => ({ id: d.id, journalId: id!, ...d.data() }) as MediaDoc),
+  )
+}
+
+/** Server-side counts of an album's photos and members (no document reads). */
+export function useJournalCounts(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ['journalCounts', id],
+    enabled: !!id,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const [media, members] = await Promise.all([
+        getCountFromServer(collection(db, `journals/${id}/media`)),
+        getCountFromServer(collection(db, `journals/${id}/members`)),
+      ])
+      return { photos: media.data().count, members: members.data().count }
+    },
+  })
+}
+
 export function useJournalMembers(id: string | null | undefined) {
   return useLiveQuery<JournalMemberDoc>(id ? `journalMembers:${id}` : null, () =>
     query(collection(db, `journals/${id}/members`), limit(200)),
@@ -323,6 +348,7 @@ export type FeedEntry = { uid: string; items: MediaDoc[]; locked: boolean; loadi
 export function useFeed(uids: string[], weekId: string) {
   const [state, setState] = useState<Record<string, FeedEntry>>({})
   const key = uids.slice().sort().join(',')
+  const retry = useRetryToken()
   useEffect(() => {
     const ids = key ? key.split(',') : []
     setState(Object.fromEntries(ids.map((uid) => [uid, { uid, items: [], locked: false, loading: true }])))
@@ -342,6 +368,6 @@ export function useFeed(uids: string[], weekId: string) {
       ),
     )
     return () => unsubs.forEach((u) => u())
-  }, [key, weekId])
+  }, [key, weekId, retry])
   return state
 }

@@ -1,4 +1,3 @@
-import { deleteField } from 'firebase/firestore'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Avatar } from '../../../components/Avatar'
@@ -27,6 +26,7 @@ export function ProfileSection() {
         <div className="set-fields">
           <TextSetting
             label="Full name"
+            required
             value={me?.fullName ?? ''}
             placeholder="Your name"
             maxLength={60}
@@ -250,10 +250,14 @@ function BirthdayField() {
       return
     }
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(draft)
-    if (draft && !m) return
+    // Birthday feeds the app's age gate, so it can be changed but not removed.
+    if (!m) {
+      setDraft(null)
+      return
+    }
     try {
       await updatePrivateSettings({
-        birthday: m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : deleteField(),
+        birthday: { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) },
       })
       setDraft(null)
       toast('Saved')
@@ -278,7 +282,7 @@ function BirthdayField() {
         onBlur={() => void commit()}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />
-      <p className="set-hint">Saved to your private settings. Clear the date to remove it.</p>
+      <p className="set-hint">Saved to your private settings.</p>
     </div>
   )
 }

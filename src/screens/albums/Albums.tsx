@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { PageHeader } from '../../components/PageHeader'
-import { useJournal, useJournalMedia, useJournalMembers, useJournalSeen, useMyJournals, useUid } from '../../data/hooks'
+import { useJournal, useJournalCounts, useJournalRecent, useJournalSeen, useMyJournals, useUid } from '../../data/hooks'
 import { errorMessage } from '../../lib/errors'
 import { BookCover } from './Cover'
 import { CreateAlbumSheet } from './CreateAlbum'
@@ -104,8 +104,8 @@ function AlbumCard({
 }) {
   const uid = useUid()
   const j = useJournal(id)
-  const media = useJournalMedia(id)
-  const members = useJournalMembers(id)
+  const media = useJournalRecent(id)
+  const counts = useJournalCounts(id)
   const journal = j.data
 
   const { lastAny, lastOther } = useMemo(() => {
@@ -134,8 +134,8 @@ function AlbumCard({
   if (!journal) return null
 
   const unseen = seenReady && lastOther > 0 && lastOther > (seenAt ?? 0)
-  const nMembers = members.data?.length ?? 0
-  const nPhotos = media.data?.length ?? 0
+  const nMembers = counts.data?.members ?? 0
+  const nPhotos = counts.data?.photos ?? 0
 
   return (
     <motion.div className="alb-card" variants={cardV} layout="position">
@@ -149,7 +149,7 @@ function AlbumCard({
           {journal.name || 'Untitled album'}
         </Link>
         <small>
-          {members.loading || media.loading ? (
+          {counts.isPending ? (
             <span className="skel alb-inline-skel" />
           ) : (
             `${plural(nMembers, 'member')} · ${plural(nPhotos, 'photo')}`

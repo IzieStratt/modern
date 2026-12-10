@@ -190,7 +190,7 @@ export function Comments({ item }: { item: MediaDoc }) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation()
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
               void submit()
             }

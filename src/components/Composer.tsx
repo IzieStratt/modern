@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, Reorder } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { mediaRefOf, postComment, uploadToJournal, uploadToWeek } from '../data/api'
+import type { MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
 import { useUI, toast } from '../lib/ui'
 import { currentWeekId, weekIdOf, weekNumber, weekRangeLabel } from '../lib/weeks'
@@ -19,6 +20,8 @@ type Draft = {
   location: string
   status: 'idle' | 'uploading' | 'done' | 'error'
   error?: string
+  /** Set once the photo itself is posted, so a retry only redoes the caption. */
+  media?: MediaDoc
 }
 
 const MAX_EDGE = 2400
@@ -140,16 +143,26 @@ export function Composer() {
     for (const d of queue) {
       patch(d.key, { status: 'uploading', error: undefined })
       try {
-        const img = await encode(d.file)
-        const payload = {
-          ...img,
-          capturedAt: d.capturedAt,
-          locationName: d.location.trim() || undefined,
-          latitude: d.latitude,
-          longitude: d.longitude,
+        let media = d.media
+        if (!media) {
+          const img = await encode(d.file)
+          const payload = {
+            ...img,
+            capturedAt: d.capturedAt,
+            locationName: d.location.trim() || undefined,
+            latitude: d.latitude,
+            longitude: d.longitude,
+          }
+          media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
+          patch(d.key, { media })
         }
-        const media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
-        if (d.caption.trim()) await postComment(mediaRefOf(media), d.caption.trim(), media, true)
+        if (d.caption.trim()) {
+          try {
+            await postComment(mediaRefOf(media), d.caption.trim(), media, true)
+          } catch (err) {
+            throw new Error(`Photo posted, but the caption failed: ${errorMessage(err, 'try again')}`)
+          }
+        }
         patch(d.key, { status: 'done' })
         ok++
       } catch (err) {

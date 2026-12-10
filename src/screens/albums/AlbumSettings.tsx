@@ -20,7 +20,7 @@ import {
   setUserJournalFlags,
   updateJournalCover,
 } from '../../data/api'
-import { useJournalInvites, useUser } from '../../data/hooks'
+import { useJournalInvites, useUid, useUser } from '../../data/hooks'
 import type { JournalDoc, JournalMemberDoc, Permission, UserJournalDoc } from '../../data/types'
 import { errorMessage } from '../../lib/errors'
 import { toast } from '../../lib/ui'
@@ -506,7 +506,8 @@ function MemberRow({
 export function SharingPanel({ journal, perms, confirm }: { journal: JournalDoc; perms: Perms; confirm: Confirm }) {
   const id = journal.id
   const slug = journal.publicSlug
-  const link = slug ? publicLinkOf(slug) : null
+  const uid = useUid()
+  const link = slug && uid ? publicLinkOf(slug, uid) : null
   const [busy, setBusy] = useState(false)
   const canJoin = !!journal.canJoinFromPublicSlug
   const can = perms.canShare

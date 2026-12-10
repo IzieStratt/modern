@@ -42,8 +42,14 @@ function loadBitmap(url: string) {
   let p = bitmapCache.get(url)
   if (!p) {
     p = fetch(url)
+      .then((r) => {
+        if (!r.ok) throw new Error(`Couldn't load a photo (${r.status}).`)
+        return r
+      })
       .then((r) => r.blob())
       .then((b) => createImageBitmap(b))
+    // Don't remember failures, so the next render tries again.
+    p.catch(() => bitmapCache.delete(url))
     bitmapCache.set(url, p)
   }
   return p
@@ -116,6 +122,7 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, uid, weeks.join(','), range])
 
+  const [renderError, setRenderError] = useState<string | null>(null)
   const chosen = useMemo(() => (media ?? []).filter((m) => picked.includes(m.id)), [media, picked])
 
   // render preview
@@ -124,8 +131,9 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
     if (!open || !canvas || !chosen.length) return
     let cancelled = false
     setRendering(true)
+    setRenderError(null)
     draw(canvas, { template, aspect, items: chosen, title, subtitle, username: me?.username ?? '' })
-      .catch(() => {})
+      .catch((err) => !cancelled && setRenderError(errorMessage(err, "Couldn't render the recap.")))
       .finally(() => !cancelled && setRendering(false))
     return () => {
       cancelled = true
@@ -167,6 +175,7 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
             }}
           >
             <canvas ref={canvasRef} />
+            {renderError && <p className="recap-error" role="alert">{renderError}</p>}
             <AnimatePresence>
               {(rendering || media === null) && (
                 <motion.span className="recap-loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -246,10 +255,10 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
             })}
           </div>
           <div className="recap-actions">
-            <button className="pill ghost block" disabled={!chosen.length} onClick={() => exportImage(false)}>
+            <button className="pill ghost block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(false)}>
               <Icon name="download" size={18} /> Download
             </button>
-            <button className="pill solid block" disabled={!chosen.length} onClick={() => exportImage(true)}>
+            <button className="pill solid block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(true)}>
               <Icon name="share" size={18} /> Share
             </button>
           </div>

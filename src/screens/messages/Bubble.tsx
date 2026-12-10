@@ -119,7 +119,11 @@ export const MessageItem = memo(function MessageItem(p: Props) {
               <span>{replySnippet(p.replyTo)}</span>
             </button>
           )}
-          <div className="msg-bubble-wrap" onDoubleClick={m.type === 'deleted' || unsupported ? undefined : toggleHeart}>
+          <div
+            className="msg-bubble-wrap"
+            // Focusable so a tap on touch screens reveals the action toolbar (:focus-within).
+            tabIndex={m.type === 'deleted' || unsupported ? undefined : 0}
+            onDoubleClick={m.type === 'deleted' || unsupported ? undefined : toggleHeart}>
             {renderBody(m, { bigEmoji, unsupported, onOpenPhoto: p.onOpenPhoto, time })}
             {m.type !== 'deleted' && !unsupported && (
               <div className="msg-hover" role="toolbar" aria-label="Message actions">

@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { useProfileWeeks, useUid } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 import { db } from '../lib/firebase'
+import { hasModifier, isTyping, onButton, overlayOpen } from '../lib/keys'
 import { useUI } from '../lib/ui'
 import { currentWeekId, parseWeekId, toDate, weekIdOf, weekNumber } from '../lib/weeks'
 import { Spinner } from './Login'
@@ -64,9 +65,12 @@ export function Rewind() {
   const openViewer = useUI((s) => s.openViewer)
   const viewerOpen = useUI((s) => s.viewer != null)
 
+  const loadReq = useRef(0)
   const load = useCallback(
     async (m: Mode, date?: Date) => {
       if (!uid) return
+      // Only the latest request may land; slower earlier loads are dropped.
+      const req = ++loadReq.current
       setItems(null)
       setIndex(0)
       setProgress(0)
@@ -89,7 +93,8 @@ export function Rewind() {
         weeks = w ? [w] : []
         setLabel('Picked a date')
       }
-      const media = await loadWeeks(uid, weeks)
+      const media = await loadWeeks(uid, weeks).catch(() => [] as MediaDoc[])
+      if (req !== loadReq.current) return
       setItems(m === 'shuffle' || weeks.length > 1 ? (m === 'shuffle' ? pickRandom(media, 40) : media) : media)
     },
     [uid, allWeeks],
@@ -113,22 +118,24 @@ export function Rewind() {
     [count],
   )
 
-  // Auto-advance.
+  // Auto-advance. Progress lives in a ref so advancing never happens inside a
+  // state updater (StrictMode runs those twice).
+  const progressRef = useRef(0)
+  useEffect(() => {
+    progressRef.current = 0
+  }, [index, items])
   useEffect(() => {
     if (!playing || !count || viewerOpen) return
     let raf = 0
     let last = performance.now()
     const tick = (t: number) => {
-      const dt = t - last
+      progressRef.current += (t - last) / SLIDE_MS
       last = t
-      setProgress((p) => {
-        const next = p + dt / SLIDE_MS
-        if (next >= 1) {
-          go(1)
-          return 0
-        }
-        return next
-      })
+      if (progressRef.current >= 1) {
+        progressRef.current = 0
+        go(1)
+      }
+      setProgress(progressRef.current)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -138,7 +145,8 @@ export function Rewind() {
   // Keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (viewerOpen || (e.target as HTMLElement)?.closest('input, textarea')) return
+      if (e.defaultPrevented || viewerOpen || isTyping(e) || hasModifier(e) || overlayOpen()) return
+      if (e.key === ' ' && onButton(e)) return
       if (e.key === 'ArrowRight' || e.key === 'l') go(1)
       else if (e.key === 'ArrowLeft' || e.key === 'h') go(-1)
       else if (e.key === ' ') {

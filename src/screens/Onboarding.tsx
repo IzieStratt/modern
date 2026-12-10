@@ -39,7 +39,7 @@ export function Onboarding({ initialName }: { initialName?: string }) {
     setBusy(true)
     setError(null)
     try {
-      await setUsername(u)
+      await setUsername(u, true)
       // The live user doc updates and App moves on by itself.
     } catch (err) {
       setError(errorMessage(err, 'That username is taken.'))

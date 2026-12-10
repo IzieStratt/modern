@@ -33,7 +33,9 @@ export function BookCover({
   const gy = useMotionValue(20)
   const y = useTransform(lift, (v) => v * -6)
   const glare = useMotionTemplate`radial-gradient(120% 90% at ${gx}% ${gy}%, rgba(255,255,255,0.26), rgba(255,255,255,0) 55%)`
-  const [photoFailed, setPhotoFailed] = useState(false)
+  // Remember which URL failed, so a new cover photo gets a fresh try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const photoFailed = !!look?.profilePhotoURL && failedUrl === look.profilePhotoURL
 
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
     if (!live || e.pointerType === 'touch') return
@@ -67,7 +69,7 @@ export function BookCover({
       <div className="alb-cover-bg" style={{ background: grad }} />
       {photo && (
         <>
-          <img className="alb-cover-photo" src={photo} alt="" loading="lazy" draggable={false} onError={() => setPhotoFailed(true)} />
+          <img className="alb-cover-photo" src={photo} alt="" loading="lazy" draggable={false} onError={() => setFailedUrl(photo)} />
           <div className="alb-cover-tint" style={{ background: grad }} />
         </>
       )}

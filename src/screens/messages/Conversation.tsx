@@ -142,8 +142,10 @@ export function Conversation({ threadId }: { threadId: string }) {
   const lastMsg = visible[visible.length - 1]
   const mySeen = me ? secs(seenDoc?.[me]) : 0
   const markedFor = useRef<string | null>(null)
+  // After leaving a group the seen write is rejected; don't retry it on every focus.
+  const stillMember = !members || !me || members.length === 0 || memberIds.includes(me)
   useEffect(() => {
-    if (!lastMsg || lastMsg.pending || lastMsg.senderId === me) return
+    if (!stillMember || !lastMsg || lastMsg.pending || lastMsg.senderId === me) return
     if (mySeen >= msgTime(lastMsg) || markedFor.current === lastMsg.id) return
     const mark = () => {
       if (document.visibilityState !== 'visible' || !document.hasFocus()) return
@@ -160,7 +162,7 @@ export function Conversation({ threadId }: { threadId: string }) {
       window.removeEventListener('focus', mark)
       document.removeEventListener('visibilitychange', mark)
     }
-  }, [threadId, lastMsg, mySeen, me])
+  }, [threadId, lastMsg, mySeen, me, stillMember])
 
   const lastMine = lastMsg && lastMsg.senderId === me && !isSystem(lastMsg) ? lastMsg : null
   const seenStatus = useMemo(() => {
@@ -178,11 +180,18 @@ export function Conversation({ threadId }: { threadId: string }) {
     () => Object.entries(typingDoc ?? {}).filter(([u, v]) => u !== 'id' && u !== me && v),
     [typingDoc, me],
   )
+  // Re-render only when the next fresh typing entry expires (a closed tab can
+  // leave a stale entry behind forever, which must not tick every second).
   useEffect(() => {
-    if (!typingEntries.length) return
-    const t = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(t)
-  }, [typingEntries])
+    const t = Date.now()
+    if (t - now > 1000) setNow(t) // resync the clock when the typing doc changes
+    const expiries = typingEntries
+      .map(([, v]) => secs(v) * 1000 + TYPING_FRESH_MS)
+      .filter((x) => x > t)
+    if (!expiries.length) return
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(...expiries) - t + 50)
+    return () => clearTimeout(timer)
+  }, [typingEntries, now])
   const typers = typingEntries
     .filter(([, v]) => now - secs(v) * 1000 < TYPING_FRESH_MS)
     .map(([u]) => users.get(u) ?? ({ id: u } as UserDoc))

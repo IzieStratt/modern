@@ -29,6 +29,48 @@ type Entry = {
 const entries = new Map<string, Entry>()
 const IDLE: LiveState<never> = { data: undefined, error: null, loading: false }
 const KEEP_ALIVE_MS = 45_000
+const LOADING: LiveState<never> = { data: undefined, error: null, loading: true }
+
+// Bumped whenever failed listeners are retried, so hand-rolled listeners
+// (e.g. useFeed) can re-subscribe too.
+let retryToken = 0
+const retryListeners = new Set<() => void>()
+
+/**
+ * Firestore ends a listener for good once it's rejected (e.g. a "post to see"
+ * week before you've posted, or a week that needs a key). Restart every failed
+ * listener that's still in use — called after posting and when the tab regains focus.
+ */
+export function retryFailed() {
+  for (const e of entries.values()) {
+    if (!e.state.error || e.refs <= 0) continue
+    e.unsub?.()
+    e.state = { ...e.state, error: null, loading: true }
+    e.unsub = e.start()
+  }
+  retryToken++
+  retryListeners.forEach((l) => l())
+}
+
+export function useRetryToken() {
+  return useSyncExternalStore(
+    (l) => {
+      retryListeners.add(l)
+      return () => retryListeners.delete(l)
+    },
+    () => retryToken,
+  )
+}
+
+if (typeof window !== 'undefined') {
+  let last = 0
+  window.addEventListener('focus', () => {
+    // At most once every 20 s.
+    if (Date.now() - last < 20_000) return
+    last = Date.now()
+    retryFailed()
+  })
+}
 
 function getEntry(key: string, start: () => () => void): Entry {
   let e = entries.get(key)
@@ -66,10 +108,14 @@ function subscribe(key: string, start: () => () => void, onChange: () => void) {
     e.listeners.delete(onChange)
     e.refs--
     if (e.refs <= 0) {
-      e.teardown = setTimeout(() => {
-        e.unsub?.()
-        entries.delete(key)
-      }, KEEP_ALIVE_MS)
+      // Failed entries aren't worth keeping: the next mount should try again.
+      e.teardown = setTimeout(
+        () => {
+          e.unsub?.()
+          entries.delete(key)
+        },
+        e.state.error ? 0 : KEEP_ALIVE_MS,
+      )
     }
   }
 }
@@ -81,12 +127,13 @@ function useLive<T>(key: string | null, start: (key: string) => () => void): Liv
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key],
   )
-  const get = useCallback(() => (key ? (getEntry(key, () => start(key)).state as LiveState<T>) : IDLE), [key])
+  // Reading must not create entries: only subscribe() does, so nothing is left without a teardown.
+  const get = useCallback(() => (key ? ((entries.get(key)?.state ?? LOADING) as LiveState<T>) : IDLE), [key])
   return useSyncExternalStore(sub, get, get)
 }
 
 function docData<T>(snap: DocumentSnapshot<DocumentData>): T | null {
-  return snap.exists() ? ({ id: snap.id, ...snap.data() } as T) : null
+  return snap.exists() ? ({ id: snap.id, ...snap.data({ serverTimestamps: 'estimate' }) } as T) : null
 }
 
 /** Live single document at `path` (null while signed out / not needed). */

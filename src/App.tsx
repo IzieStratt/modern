@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { useBadges } from './components/Badges'
 import { Composer } from './components/Composer'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { Shell } from './components/Shell'
 import { Shortcuts } from './components/Shortcuts'
 import { Toasts } from './components/Toasts'
@@ -55,9 +56,11 @@ function Splash() {
 }
 
 function SignedIn() {
-  const { data: me, loading } = useMe()
+  const { data: me, loading, error } = useMe()
   if (loading && me === undefined) return <Splash />
-  if (me !== undefined && !me?.username) return <Onboarding initialName={me?.fullName} />
+  // Only a successfully-read profile without a username means "new account";
+  // a failed read must never push an existing user through onboarding.
+  if (!error && me !== undefined && !me?.username) return <Onboarding initialName={me?.fullName} />
   return <AppShell />
 }
 
@@ -72,8 +75,10 @@ function AppShell() {
     }
     const drop = (e: DragEvent) => {
       const files = [...(e.dataTransfer?.files ?? [])]
-      if (!files.length || useUI.getState().composer || location.pathname.startsWith('/messages')) return
+      if (!files.length) return
+      // Always stop the browser from navigating to a dropped file.
       e.preventDefault()
+      if (useUI.getState().composer || location.pathname.startsWith('/messages')) return
       const albumId = location.pathname.match(/^\/albums\/([^/]+)/)?.[1]
       useUI.getState().openComposer(albumId ? { albumId } : undefined)
       // Let the composer mount before handing it the files.
@@ -91,6 +96,7 @@ function AppShell() {
     <>
       {probes}
       <Shell badges={badges}>
+        <ErrorBoundary resetKey={location.pathname}>
         <Suspense
           fallback={
             <div className="page-loading">
@@ -117,6 +123,7 @@ function AppShell() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </Shell>
       <Viewer />
       <Composer />

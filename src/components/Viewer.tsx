@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useUser } from '../data/hooks'
+import { hasModifier, isTyping, onButton, overlayOpen } from '../lib/keys'
 import { useUI, type ViewerItem } from '../lib/ui'
 import { toDate, weekNumber } from '../lib/weeks'
 import { Avatar } from './Avatar'
@@ -29,9 +30,19 @@ function ViewerInner() {
   const [dir, setDir] = useState(0)
   const [showComments, setShowComments] = useState(() => window.innerWidth > 1100)
   const [menu, setMenu] = useState(false)
+  // The menu acts on the photo it was opened for, even if the viewer moves on.
+  const [menuItem, setMenuItem] = useState<ViewerItem | null>(null)
   const [burst, setBurst] = useState(0)
   const { data: owner } = useUser(item?.creatorId)
   const like = useLikeToggle(item)
+
+  // Move focus into the dialog and give it back to whatever opened it.
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    root.current?.focus({ preventScroll: true })
+    return () => prev?.focus?.({ preventScroll: true })
+  }, [])
 
   const go = useCallback(
     (delta: number) => {
@@ -59,8 +70,9 @@ function ViewerInner() {
   // keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement
-      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return
+      // The ⋯ menu (or any sheet) owns the keyboard while it's open.
+      if (e.defaultPrevented || isTyping(e) || hasModifier(e) || overlayOpen()) return
+      if (e.key === ' ' && onButton(e)) return
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'l') go(1)
       else if (e.key === 'ArrowLeft' || e.key === 'h') go(-1)
       else if (e.key === 'Escape') close()
@@ -85,8 +97,11 @@ function ViewerInner() {
   const bgOpacity = useTransform(y, [0, 300], [1, 0])
   const scale = useTransform(y, [0, 300], [1, 0.85])
 
+  // motion doesn't swallow the click that ends a mouse drag; ignore it ourselves.
+  const dragged = useRef(false)
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const { offset, velocity } = info
+    if (Math.abs(offset.x) > 6 || Math.abs(offset.y) > 6) dragged.current = true
     if (Math.abs(offset.y) > Math.abs(offset.x)) {
       if (offset.y > 140 || velocity.y > 700) close()
       return
@@ -97,6 +112,10 @@ function ViewerInner() {
 
   const lastTap = useRef(0)
   const onStageClick = (e: React.MouseEvent) => {
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
     const now = Date.now()
     if (now - lastTap.current < 280) {
       // double click → like
@@ -129,6 +148,8 @@ function ViewerInner() {
       role="dialog"
       aria-modal="true"
       aria-label="Photo viewer"
+      ref={root}
+      tabIndex={-1}
     >
       <motion.div className="viewer-bg" style={{ opacity: bgOpacity }}>
         <AnimatePresence initial={false}>
@@ -166,7 +187,11 @@ function ViewerInner() {
             <span className="viewer-count">
               {index + 1} of {items.length}
             </span>
-            <button className="icon-btn glass" onClick={() => setMenu(true)} aria-label="More">
+            <button className="icon-btn glass" onClick={() => {
+                setMenuItem(item)
+                setMenu(true)
+              }}
+              aria-label="More">
               <Icon name="more" size={22} />
             </button>
             <button className="icon-btn glass" onClick={close} aria-label="Close">
@@ -183,6 +208,7 @@ function ViewerInner() {
           dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
           dragElastic={{ left: 0.35, right: 0.35, top: 0.1, bottom: 0.7 }}
           dragSnapToOrigin
+          onDragStart={() => (dragged.current = false)}
           onDragEnd={onDragEnd}
           onClick={onStageClick}
         >
@@ -291,14 +317,14 @@ function ViewerInner() {
         )}
       </AnimatePresence>
 
-      <MediaActions item={item} open={menu} onClose={() => setMenu(false)} />
+      <MediaActions item={menuItem ?? item} open={menu} onClose={() => setMenu(false)} />
     </motion.div>
   )
 }
 
 function MediaElement({ item }: { item: ViewerItem }) {
   if (item.videoURL) {
-    return <video src={item.videoURL} poster={item.fullSizeURL} autoPlay loop playsInline />
+    return <video src={item.videoURL} poster={item.fullSizeURL} autoPlay muted loop playsInline controls />
   }
   return <img src={item.fullSizeURL} alt="" draggable={false} />
 }

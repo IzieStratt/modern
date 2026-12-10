@@ -18,7 +18,7 @@ import {
   type FeedEntry,
 } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
-import { useUI } from '../lib/ui'
+import { toast, useUI } from '../lib/ui'
 import { DAY_SHORT, currentWeekId, dayIndex, parseWeekId, shiftWeek, toDate, weekNumber, weekRangeLabel } from '../lib/weeks'
 import './home.css'
 
@@ -38,7 +38,9 @@ export function Home() {
   const uid = useUid()
   const [params, setParams] = useSearchParams()
   const thisWeek = currentWeekId()
-  const weekId = params.get('week') ?? thisWeek
+  const rawWeek = params.get('week')
+  // Ignore malformed or future ?week= values rather than crashing on them.
+  const weekId = rawWeek && /^\d{4}_\d{2}$/.test(rawWeek) && rawWeek <= thisWeek ? rawWeek : thisWeek
   const isCurrent = weekId === thisWeek
   const openViewer = useUI((s) => s.openViewer)
   const openComposer = useUI((s) => s.openComposer)
@@ -82,7 +84,8 @@ export function Home() {
         index: firstUnseen > 0 ? firstUnseen : 0,
         context: `Week ${weekNumber(weekId)}`,
         onShow: () => {
-          const k = `${weekId}:${entry.uid}`
+          const latest = entry.items.reduce((m, x) => Math.max(m, Number(x.uploadedAt) || 0), 0)
+          const k = `${weekId}:${entry.uid}:${latest}`
           if (markedRef.current.has(k)) return
           markedRef.current.add(k)
           markWeekSeen(weekId, entry.uid).catch(() => {})
@@ -234,7 +237,8 @@ export function Home() {
                   unseen={e.unseen}
                   index={i}
                   onOpen={() => openFriend(viewable.findIndex((v) => v.uid === e.uid))}
-                  onLocked={() => openComposer()}
+                  needsKey={!isCurrent}
+                  onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
                 />
               ))}
             </AnimatePresence>
@@ -256,7 +260,9 @@ function FriendCard({
   index,
   onOpen,
   onLocked,
+  needsKey,
 }: {
+  needsKey?: boolean
   entry: FeedEntry
   unseen: number
   index: number
@@ -299,8 +305,18 @@ function FriendCard({
         {entry.locked ? (
           <span className="fcard-lock">
             <Icon name="lock" size={30} stroke={1.6} />
-            <b>Post to see</b>
-            <small>Share a photo from your week to unlock</small>
+            {needsKey ? (
+              <>
+                <Icon name="key" size={18} />
+                <b>Needs a key</b>
+                <small>Friends see older weeks with a key</small>
+              </>
+            ) : (
+              <>
+                <b>Post to see</b>
+                <small>Share a photo from your week to unlock</small>
+              </>
+            )}
           </span>
         ) : (
           <>

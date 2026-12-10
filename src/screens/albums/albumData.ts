@@ -34,7 +34,8 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export const publicLinkOf = (slug: string) => `https://retro.app/j/${slug}`
+/** Public view link, same `{slug}_{first 7 of sharer uid}` shape as invite links. */
+export const publicLinkOf = (slug: string, uid: string) => `https://retro.app/jv/${slug}_${uid.slice(0, 7)}`
 
 export const E164 = /^\+[1-9]\d{6,14}$/
 export const normalizePhone = (s: string) => s.replace(/[\s\-().]/g, '')

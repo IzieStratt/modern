@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useDragControls } from 'motion/react'
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 import './sheet.css'
@@ -28,12 +28,31 @@ export function Sheet({
   bare?: boolean
 }) {
   const drag = useDragControls()
+  const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // Only the top-most sheet reacts to Escape when sheets are stacked.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const roots = document.querySelectorAll('.sheet-root')
+      if (panel.current && roots[roots.length - 1]?.contains(panel.current)) onClose()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+
+  // Focus moves into the sheet (unless something inside autofocused) and back out on close.
+  useEffect(() => {
+    if (!open) return
+    const prev = document.activeElement as HTMLElement | null
+    const t = requestAnimationFrame(() => {
+      if (panel.current && !panel.current.contains(document.activeElement)) panel.current.focus({ preventScroll: true })
+    })
+    return () => {
+      cancelAnimationFrame(t)
+      if (prev?.isConnected) prev.focus({ preventScroll: true })
+    }
+  }, [open])
 
   return createPortal(
     <AnimatePresence>
@@ -47,6 +66,8 @@ export function Sheet({
             onClick={onClose}
           />
           <motion.div
+            ref={panel}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             className={`sheet ${dark ? 'sheet-dark' : ''}`}

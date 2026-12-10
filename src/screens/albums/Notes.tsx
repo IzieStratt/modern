@@ -116,15 +116,20 @@ export function NoteBubble({
       <Sheet open={menu} onClose={() => setMenu(false)} title="Note" width={380}>
         <ActionList
           actions={[
-            {
-              label: 'Edit',
-              icon: 'pencil',
-              onClick: () => {
-                setMenu(false)
-                setDraft(note.message ?? '')
-                setEditing(true)
-              },
-            },
+            // Only the author edits a note; admins can pin or delete it.
+            ...(mine
+              ? [
+                  {
+                    label: 'Edit',
+                    icon: 'pencil' as const,
+                    onClick: () => {
+                      setMenu(false)
+                      setDraft(note.message ?? '')
+                      setEditing(true)
+                    },
+                  },
+                ]
+              : []),
             {
               label: pinned ? 'Unpin' : 'Pin to top',
               icon: 'sparkle',

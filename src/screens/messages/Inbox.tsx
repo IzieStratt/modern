@@ -18,15 +18,14 @@ export function Inbox({ activeId, onCompose }: { activeId?: string; onCompose: (
   const rows = useMemo(() => {
     return (mine ?? [])
       .map((ut) => ({ ut, thread: docs[ut.id] }))
-      .filter(({ ut, thread }) => {
+      .filter(({ thread }) => {
         if (thread === null) return false // gone or forbidden
-        // "Delete chat" hides a thread until something newer arrives.
-        const deleted = secs(ut.lastDeletedAt)
-        if (deleted && thread && secs(thread.updatedAt) <= deleted && ut.id !== activeId) return false
+        // "Delete chat" hiding is decided per row from the last message
+        // (InboxRow), which doesn't depend on the server bumping updatedAt.
         return true
       })
       .sort((a, b) => secs(b.thread?.updatedAt ?? b.ut.joinedAt) - secs(a.thread?.updatedAt ?? a.ut.joinedAt))
-  }, [mine, docs, activeId])
+  }, [mine, docs])
 
   const busy = loading || (docsLoading && rows.length === 0)
 
@@ -121,6 +120,9 @@ const InboxRow = memo(function InboxRow({
   const mySeen = me ? secs(seen?.[me]) : 0
   const unread = !!visibleLast && !!me && visibleLast.senderId !== me && mySeen < msgTime(visibleLast)
   const muted = ut.pushNotificationsEnabled === false
+
+  // "Delete chat" hides a thread until a message newer than the deletion arrives.
+  if (hiddenBefore && !visibleLast && !active) return null
 
   const f = filter.trim().toLowerCase()
   if (f) {

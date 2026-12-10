@@ -38,7 +38,8 @@ export function useBadges() {
   const activityCount = onActivity ? 0 : (activity.data ?? []).filter((a) => secs(a.createdAt) > seenAt).length
   const [unread, setUnread] = useState<Record<string, boolean>>({})
   const threads = useMyThreads()
-  const messages = Object.values(unread).filter(Boolean).length
+  // Count only threads that still exist, so a thread you've left can't stay "unread".
+  const messages = (threads.data ?? []).filter((t) => unread[t.id]).length
 
   const probes = (threads.data ?? []).map((t) => (
     <ThreadProbe key={t.id} ut={t} onChange={(v) => setUnread((u) => (u[t.id] === v ? u : { ...u, [t.id]: v }))} />

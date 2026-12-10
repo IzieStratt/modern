@@ -73,7 +73,7 @@ export function AccountSection() {
         </div>
       </section>
 
-      <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} username={me?.username ?? ''} />
+      <DeleteAccountSheet open={deleting} onClose={() => setDeleting(false)} username={me?.username ?? ''} ready={me !== undefined} />
     </>
   )
 }
@@ -136,14 +136,15 @@ function RedeemForm() {
   )
 }
 
-function DeleteAccountSheet({ open, onClose, username }: { open: boolean; onClose: () => void; username: string }) {
+function DeleteAccountSheet({ open, onClose, username, ready }: { open: boolean; onClose: () => void; username: string; ready: boolean }) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const id = useId()
   // Accounts without a username fall back to typing DELETE.
   const expected = username || 'DELETE'
-  const matches = typed === expected
+  // Until the profile has loaded we don't know which word to expect.
+  const matches = ready && typed === expected
 
   const close = () => {
     if (busy) return

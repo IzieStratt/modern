@@ -1175,3 +1175,4 @@
   font-size: 12px;
   font-weight: 600;
 }
+.msg-bubble-wrap:focus { outline: none; }

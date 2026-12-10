@@ -282,3 +282,4 @@
   white-space: pre-wrap;
   max-width: 560px;
 }
+.viewer:focus, .sheet:focus { outline: none; }

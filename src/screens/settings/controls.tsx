@@ -124,7 +124,10 @@ export function TextSetting({
   maxLength,
   hint,
   autoComplete,
+  required,
 }: {
+  /** Refuse to save an empty value (e.g. full name). */
+  required?: boolean
   label: string
   value: string
   onSave: (v: string) => Promise<unknown>
@@ -140,7 +143,7 @@ export function TextSetting({
   const commit = async () => {
     if (draft === null || busy) return
     const v = draft.trim()
-    if (v === value.trim()) {
+    if (v === value.trim() || (required && !v)) {
       setDraft(null)
       return
     }

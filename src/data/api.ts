@@ -18,6 +18,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { auth, call, db, storage } from '../lib/firebase'
 import { currentWeekId, weekIdOf } from '../lib/weeks'
+import { retryFailed } from './live'
 import type { CommentDoc, CoverFont, JournalDoc, MediaDoc, MessageDoc, Permission, PrivateSettings, UserDoc } from './types'
 
 export const uuid = () => crypto.randomUUID().toUpperCase()
@@ -67,7 +68,7 @@ function targetFields(r: MediaRef, media?: Partial<MediaDoc> | null) {
 
 // ───────────────────────── Account & profile ─────────────────────────
 
-export const setUsername = (username: string) => call('setUsername', { username, onlyIfUnset: false })
+export const setUsername = (username: string, onlyIfUnset = false) => call('setUsername', { username, onlyIfUnset })
 export const setFullName = (fullName: string) => setDoc(doc(db, 'users', myUid()), { fullName }, { merge: true })
 export const setFriendRequestsLocked = (locked: boolean) =>
   setDoc(doc(db, 'users', myUid()), { friendRequestsLocked: locked }, { merge: true })
@@ -210,6 +211,8 @@ export async function uploadToWeek(input: UploadInput): Promise<MediaDoc> {
     ...(input.latitude != null ? { latitude: input.latitude, longitude: input.longitude } : {}),
   }
   await setDoc(doc(db, `users/${uid}/media/${weekId}/items/${mediaId}`), data)
+  // Posting unlocks friends' weeks ("post to see"); re-open rejected listeners.
+  setTimeout(retryFailed, 1500)
   return { id: mediaId, weekId, ...data }
 }
 

@@ -230,8 +230,9 @@ export function ThreadSettings({
           <button
             className="action-row danger"
             disabled={busy === 'delete'}
-            onClick={async () => {
-              if (confirm !== 'delete') return setConfirm('delete')
+            onClick={async (e) => {
+              // e.detail > 1: the second half of a double-click must not confirm.
+              if (confirm !== 'delete' || e.detail > 1) return setConfirm('delete')
               const ok = await run('delete', () => deleteThreadForMe(threadId), 'Chat deleted')
               if (ok) {
                 close()
@@ -246,8 +247,9 @@ export function ThreadSettings({
             <button
               className="action-row danger"
               disabled={busy === 'leave'}
-              onClick={async () => {
-                if (confirm !== 'leave') return setConfirm('leave')
+              onClick={async (e) => {
+                // e.detail > 1: the second half of a double-click must not confirm.
+                if (confirm !== 'leave' || e.detail > 1) return setConfirm('leave')
                 const ok = await run('leave', () => leaveThread(threadId), 'You left the group')
                 if (ok) {
                   close()
