@@ -1,26 +1,13 @@
+import type { MediaDoc } from '../data/types'
 import { create } from 'zustand'
 
-export type ViewerItem = {
-  id: string
-  ownerId: string
-  weekId?: string
-  url: string
-  videoUrl?: string | null
-  width?: number
-  height?: number
-  createdAt?: unknown
-  locationName?: string | null
-  note?: string | null
-  albumId?: string
-  raw?: Record<string, unknown>
-}
+export type ViewerItem = MediaDoc
 
 export type ViewerState = {
   items: ViewerItem[]
   index: number
   /** Optional label in the header, e.g. "Week 27" or an album name */
   context?: string
-  ownerName?: string
 }
 
 type Toast = { id: number; text: string; tone?: 'default' | 'error' }

@@ -1,18 +1,35 @@
-// The backend groups posts by ISO week (Monday-start) using ids like "2026_50".
+// The backend buckets posts into Monday–Sunday weeks in local time, with ids
+// like "2026_50". Week 1 is the week that contains 1 January (Locale.US week
+// rules with Monday as first day) — *not* ISO-8601.
 
 export type WeekId = string
 
-export function isoWeek(date: Date): { year: number; week: number } {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
-  const day = d.getUTCDay() || 7
-  d.setUTCDate(d.getUTCDate() + 4 - day)
-  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1))
-  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7)
-  return { year: d.getUTCFullYear(), week }
+const DAY = 86400000
+
+function mondayOf(date: Date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d
+}
+
+/** Monday of week 1 of `year` (the week containing Jan 1). */
+function week1Monday(year: number) {
+  return mondayOf(new Date(year, 0, 1))
 }
 
 export function weekIdOf(date: Date | number): WeekId {
-  const { year, week } = isoWeek(typeof date === 'number' ? new Date(date) : date)
+  const d = typeof date === 'number' ? new Date(date) : date
+  const mon = mondayOf(d)
+  const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6)
+  let year: number
+  let week: number
+  if (sun.getFullYear() !== mon.getFullYear() || (mon.getMonth() === 0 && mon.getDate() === 1)) {
+    year = sun.getFullYear()
+    week = 1
+  } else {
+    year = mon.getFullYear()
+    week = Math.round((mon.getTime() - week1Monday(year).getTime()) / (7 * DAY)) + 1
+  }
   return `${year}_${String(week).padStart(2, '0')}`
 }
 
@@ -25,14 +42,11 @@ export function parseWeekId(id: WeekId): { year: number; week: number } {
   return { year: y, week: w }
 }
 
-/** Monday 00:00 local time of the given ISO week. */
+/** Monday 00:00 local time of the given week. */
 export function weekStart(id: WeekId): Date {
   const { year, week } = parseWeekId(id)
-  const jan4 = new Date(year, 0, 4)
-  const jan4Day = jan4.getDay() || 7
-  const monday = new Date(year, 0, 4 - jan4Day + 1 + (week - 1) * 7)
-  monday.setHours(0, 0, 0, 0)
-  return monday
+  const m = week1Monday(year)
+  return new Date(m.getFullYear(), m.getMonth(), m.getDate() + (week - 1) * 7)
 }
 
 export function weekEnd(id: WeekId): Date {
@@ -40,8 +54,12 @@ export function weekEnd(id: WeekId): Date {
   return new Date(s.getFullYear(), s.getMonth(), s.getDate() + 6, 23, 59, 59, 999)
 }
 
+/** The number shown to people ("Week 27") — the app displays the ISO week number. */
 export function weekNumber(id: WeekId) {
-  return parseWeekId(id).week
+  const s = weekStart(id)
+  const thu = new Date(Date.UTC(s.getFullYear(), s.getMonth(), s.getDate() + 3))
+  const jan1 = new Date(Date.UTC(thu.getUTCFullYear(), 0, 1))
+  return Math.floor((thu.getTime() - jan1.getTime()) / DAY / 7) + 1
 }
 
 const md = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })

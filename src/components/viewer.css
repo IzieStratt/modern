@@ -264,3 +264,21 @@
     border-radius: 0;
   }
 }
+.viewer-memory {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 13px;
+  font-weight: 600;
+}
+.viewer-caption {
+  margin: 8px 0 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  max-width: 560px;
+}

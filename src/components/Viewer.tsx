@@ -6,7 +6,7 @@ import { useUser } from '../data/hooks'
 import { useUI, type ViewerItem } from '../lib/ui'
 import { toDate, weekNumber } from '../lib/weeks'
 import { Avatar } from './Avatar'
-import { Comments, LikeButton, useLikeToggle } from './Comments'
+import { Caption, Comments, LikeButton, useLikeToggle } from './Comments'
 import { Icon } from './Icon'
 import { MediaActions } from './MediaActions'
 import './viewer.css'
@@ -30,7 +30,7 @@ function ViewerInner() {
   const [showComments, setShowComments] = useState(() => window.innerWidth > 1100)
   const [menu, setMenu] = useState(false)
   const [burst, setBurst] = useState(0)
-  const { data: owner } = useUser(item?.ownerId)
+  const { data: owner } = useUser(item?.creatorId)
   const like = useLikeToggle(item)
 
   const go = useCallback(
@@ -63,7 +63,7 @@ function ViewerInner() {
   // preload neighbours
   useEffect(() => {
     for (const i of [index + 1, index + 2, index - 1]) {
-      const u = items[i]?.url
+      const u = items[i]?.fullSizeURL
       if (u) new Image().src = u
     }
   }, [index, items])
@@ -106,6 +106,7 @@ function ViewerInner() {
   const created = toDate(item.createdAt)
   const context =
     viewer.context ?? (item.weekId ? `Week ${weekNumber(item.weekId)}` : created ? weekday.format(created) : undefined)
+  const memory = item.memoryType && item.memoryCreatedAt ? toDate(item.memoryCreatedAt) : null
 
   return (
     <motion.div
@@ -120,8 +121,8 @@ function ViewerInner() {
       <motion.div className="viewer-bg" style={{ opacity: bgOpacity }}>
         <AnimatePresence initial={false}>
           <motion.img
-            key={item.url}
-            src={item.url}
+            key={item.fullSizeURL}
+            src={item.fullSizeURL}
             alt=""
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -143,10 +144,10 @@ function ViewerInner() {
               ))}
           </div>
           <div className="viewer-bar">
-            <Link to={`/u/${item.ownerId}`} className="viewer-who" onClick={close}>
+            <Link to={`/u/${item.creatorId}`} className="viewer-who" onClick={close}>
               <Avatar user={owner} size={36} />
               <span>
-                <b>{owner?.username ?? viewer.ownerName ?? ''}</b>
+                <b>{owner?.username ?? ''}</b>
                 {context && <small>{context}</small>}
               </span>
             </Link>
@@ -238,7 +239,12 @@ function ViewerInner() {
                 {fullDate.format(created)} · {timeFmt.format(created)}
               </h4>
             )}
-            {item.note && <p className="viewer-note">{item.note}</p>}
+            {memory && (
+              <p className="viewer-memory">
+                <Icon name="rewind" size={15} /> Memory from {fullDate.format(memory)}
+              </p>
+            )}
+            <Caption item={item} />
           </div>
           <div className="viewer-actions">
             <LikeButton state={like} />
@@ -279,11 +285,8 @@ function ViewerInner() {
 }
 
 function MediaElement({ item }: { item: ViewerItem }) {
-  if (item.videoUrl) {
-    return <video src={item.videoUrl} poster={item.url} autoPlay loop playsInline controls={false} muted={false} />
+  if (item.videoURL) {
+    return <video src={item.videoURL} poster={item.fullSizeURL} autoPlay loop playsInline />
   }
-  if (!item.url && item.note) {
-    return <div className="viewer-textpost">{item.note}</div>
-  }
-  return <img src={item.url} alt="" draggable={false} />
+  return <img src={item.fullSizeURL} alt="" draggable={false} />
 }

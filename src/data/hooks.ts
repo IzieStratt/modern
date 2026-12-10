@@ -1,0 +1,313 @@
+import { useQuery } from '@tanstack/react-query'
+import { collection, collectionGroup, limit, orderBy, query, where, type QuerySnapshot } from 'firebase/firestore'
+import { useEffect, useMemo, useState } from 'react'
+import { auth, db } from '../lib/firebase'
+import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
+import { useLiveDoc, useLiveQuery } from './live'
+import type {
+  ActivityDoc,
+  CommentDoc,
+  FriendDoc,
+  JournalDoc,
+  JournalMemberDoc,
+  JournalNoteDoc,
+  LikeDoc,
+  MediaDoc,
+  MessageDoc,
+  PrivateSettings,
+  SecondDegreeDoc,
+  SuggestedUserState,
+  SuggestionsDoc,
+  ThreadDoc,
+  UserDoc,
+  UserInfoDoc,
+  UserJournalDoc,
+  UserThreadDoc,
+} from './types'
+
+export function useUid(): string | null {
+  const [uid, setUid] = useState(auth.currentUser?.uid ?? null)
+  useEffect(() => auth.onAuthStateChanged((u) => setUid(u?.uid ?? null)), [])
+  return uid
+}
+
+// ───────────── Users ─────────────
+
+export function useUser(uid: string | null | undefined) {
+  return useLiveDoc<UserDoc>(uid ? `users/${uid}` : null)
+}
+
+export function useMe() {
+  return useUser(useUid())
+}
+
+export function useUserInfo(uid: string | null | undefined) {
+  return useLiveDoc<UserInfoDoc>(uid ? `users/${uid}/userInfo/default` : null)
+}
+
+export function usePrivateSettings() {
+  const uid = useUid()
+  return useLiveDoc<PrivateSettings & { id: string }>(uid ? `users/${uid}/settings/private` : null)
+}
+
+export function useBlocklist(): Set<string> {
+  const uid = useUid()
+  const { data } = useLiveDoc<Record<string, unknown>>(uid ? `users/${uid}/blocklist/users` : null)
+  return useMemo(() => new Set(Object.keys(data ?? {}).filter((k) => k !== 'id')), [data])
+}
+
+export function usePostcardCredits() {
+  const uid = useUid()
+  return useLiveDoc<{ availableCredits?: number }>(uid ? `users/${uid}/settings/postcardCredits` : null)
+}
+
+export function useFriendLimit() {
+  const uid = useUid()
+  const { data } = useLiveDoc<{ maxNumberOfAcceptedOrOutboundFriends?: number }>(
+    uid ? `users/${uid}/settings/friendRateLimits` : null,
+  )
+  return data?.maxNumberOfAcceptedOrOutboundFriends ?? 250
+}
+
+// ───────────── Friends ─────────────
+
+export function useFriends() {
+  const uid = useUid()
+  return useLiveQuery<FriendDoc>(uid ? `friends:${uid}` : null, () => collection(db, `users/${uid}/friends`))
+}
+
+export function useFriendGroups() {
+  const { data, loading, error } = useFriends()
+  const blocked = useBlocklist()
+  return useMemo(() => {
+    const all = (data ?? []).filter((f) => !blocked.has(f.id))
+    return {
+      loading,
+      error,
+      byId: new Map(all.map((f) => [f.id, f])),
+      accepted: all.filter((f) => f.status === 'accepted'),
+      incoming: all
+        .filter((f) => f.status === 'inboundRequestPending' && !f.requestHidden)
+        .filter((f) => !f.inboundExpiresAt || f.inboundExpiresAt * 1000 > Date.now()),
+      hiddenIncoming: all.filter((f) => f.status === 'inboundRequestPending' && f.requestHidden),
+      outgoing: all.filter((f) => f.status === 'outboundRequestPending'),
+      keysGiven: all.filter((f) => f.status === 'accepted' && f.hasGivenKey),
+      keysReceived: all.filter((f) => f.status === 'accepted' && f.hasReceivedKey),
+    }
+  }, [data, loading, error, blocked])
+}
+
+export function useFriendSuggestions() {
+  const uid = useUid()
+  const combined = useLiveDoc<SuggestionsDoc>(uid ? `users/${uid}/findFriends/combinedFriendSuggestions` : null)
+  const second = useLiveDoc<SecondDegreeDoc>(uid ? `users/${uid}/findFriends/secondDegreeConnections` : null)
+  const state = useLiveDoc<SuggestedUserState>(uid ? `users/${uid}/findFriends/suggestedUserState` : null)
+  const friends = useFriends()
+  return useMemo(() => {
+    const hidden = new Set(state.data?.hiddenSuggestedFriendIDs ?? [])
+    const known = new Set((friends.data ?? []).map((f) => f.id))
+    const seen = new Set<string>()
+    const out: { uid: string; mutualFriendCount: number }[] = []
+    const push = (s: { uid: string; mutualFriendCount?: number }) => {
+      if (!s?.uid || s.uid === uid || hidden.has(s.uid) || known.has(s.uid) || seen.has(s.uid)) return
+      seen.add(s.uid)
+      out.push({ uid: s.uid, mutualFriendCount: s.mutualFriendCount ?? 0 })
+    }
+    combined.data?.suggestions?.forEach(push)
+    second.data?.secondDegreeConnections?.forEach(push)
+    return { data: out, loading: combined.loading || second.loading }
+  }, [combined.data, second.data, state.data, friends.data, uid, combined.loading, second.loading])
+}
+
+export function useMutualFriends(uid: string | null | undefined) {
+  return useQuery({
+    queryKey: ['mutual', uid],
+    enabled: !!uid,
+    queryFn: async () => (await import('./api')).getMutualFriends(uid!),
+    staleTime: 5 * 60_000,
+  })
+}
+
+// ───────────── Media & weeks ─────────────
+
+function withWeek(weekId: string) {
+  return (snap: QuerySnapshot) =>
+    snap.docs.map((d) => ({ id: d.id, weekId, ...d.data() }) as MediaDoc).filter((m) => m.fullSizeURL)
+}
+
+/** Live media for one user's week, oldest first. */
+export function useWeekMedia(uid: string | null | undefined, weekId: string | null | undefined) {
+  return useLiveQuery<MediaDoc>(
+    uid && weekId ? `week:${uid}:${weekId}` : null,
+    () => query(collection(db, `users/${uid}/media/${weekId}/items`), orderBy('createdAt', 'asc')),
+    withWeek(weekId ?? ''),
+  )
+}
+
+export function useProfileWeeks(uid: string | null | undefined) {
+  return useQuery({
+    queryKey: ['profileWeeks', uid],
+    enabled: !!uid,
+    queryFn: () => profileWeeks(uid!),
+    staleTime: 2 * 60_000,
+  })
+}
+
+export function useSeenState() {
+  const uid = useUid()
+  return useLiveDoc<Record<string, number>>(uid ? `users/${uid}/seenState/default` : null)
+}
+
+export function seenKey(weekId: string, viewer: string, owner: string) {
+  return `seen_${weekId}_${viewer}_${owner}`
+}
+
+// ───────────── Likes & comments ─────────────
+
+export function useMyLike(ref: MediaRef | null, uid: string | null) {
+  return useLiveDoc<LikeDoc>(ref && uid ? likeDocPath(ref, uid) : null)
+}
+
+export function useComments(ref: MediaRef | null) {
+  const base = ref ? feedbackBase(ref) : null
+  return useLiveQuery<CommentDoc>(
+    ref ? `comments:${base}:${ref.mediaId}` : null,
+    () => query(collection(db, `${base}/receivedComments`), where('targetMediaId', '==', ref!.mediaId)),
+    (snap) =>
+      snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as CommentDoc)
+        .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)),
+  )
+}
+
+export function useCommentLikes(ref: MediaRef | null) {
+  const base = ref ? feedbackBase(ref) : null
+  return useLiveQuery<{ id: string; uid: string; targetCommentId: string }>(
+    ref ? `commentLikes:${base}:${ref.mediaId}` : null,
+    () => query(collection(db, `${base}/commentLikes`), where('targetMediaId', '==', ref!.mediaId)),
+  )
+}
+
+/** Likes on one media item — only readable by its owner. */
+export function useMediaLikes(ref: MediaRef | null, enabled: boolean) {
+  const base = ref ? feedbackBase(ref) : null
+  return useLiveQuery<LikeDoc>(
+    ref && enabled ? `likes:${base}:${ref.mediaId}` : null,
+    () => query(collection(db, `${base}/receivedLikes`), where('targetMediaId', '==', ref!.mediaId)),
+  )
+}
+
+// ───────────── Activity ─────────────
+
+export function useActivity(n = 100) {
+  const uid = useUid()
+  return useLiveQuery<ActivityDoc>(uid ? `activity:${uid}:${n}` : null, () =>
+    query(collection(db, `users/${uid}/activityItems`), orderBy('createdAt', 'desc'), limit(n)),
+  )
+}
+
+export function useReceivedFeedback(kind: 'receivedComments' | 'receivedLikes', n = 60) {
+  const uid = useUid()
+  return useLiveQuery<CommentDoc & LikeDoc>(uid ? `${kind}:${uid}:${n}` : null, () =>
+    query(collectionGroup(db, kind), where('targetMediaCreatorId', '==', uid), orderBy('createdAt', 'desc'), limit(n)),
+  )
+}
+
+/** Media of mine I've been tagged in — via activity items. */
+export function useRecentOwnMedia(n = 50) {
+  const uid = useUid()
+  return useLiveQuery<MediaDoc>(
+    uid ? `ownMedia:${uid}:${n}` : null,
+    () => query(collectionGroup(db, 'items'), where('creatorId', '==', uid), orderBy('createdAt', 'desc'), limit(n)),
+    (snap) =>
+      snap.docs.map((d) => {
+        const weekId = d.ref.parent.parent?.id
+        return { id: d.id, weekId, ...d.data() } as MediaDoc
+      }),
+  )
+}
+
+// ───────────── Albums ─────────────
+
+export function useMyJournals() {
+  const uid = useUid()
+  return useLiveQuery<UserJournalDoc>(uid ? `myJournals:${uid}` : null, () => collection(db, `users/${uid}/journals`))
+}
+
+export function useJournal(id: string | null | undefined) {
+  return useLiveDoc<JournalDoc>(id ? `journals/${id}` : null)
+}
+
+export function useJournalMedia(id: string | null | undefined) {
+  return useLiveQuery<MediaDoc>(
+    id ? `journalMedia:${id}` : null,
+    () => query(collection(db, `journals/${id}/media`), orderBy('createdAt', 'asc')),
+    (snap) => snap.docs.map((d) => ({ id: d.id, journalId: id!, ...d.data() }) as MediaDoc).filter((m) => m.fullSizeURL),
+  )
+}
+
+export function useJournalMembers(id: string | null | undefined) {
+  return useLiveQuery<JournalMemberDoc>(id ? `journalMembers:${id}` : null, () =>
+    query(collection(db, `journals/${id}/members`), limit(200)),
+  )
+}
+
+export function useJournalInvites(id: string | null | undefined) {
+  return useLiveQuery<{ id: string; invitedBy?: string; displayName?: string }>(id ? `journalInvites:${id}` : null, () =>
+    collection(db, `journals/${id}/invites`),
+  )
+}
+
+export function useJournalNotes(id: string | null | undefined) {
+  return useLiveQuery<JournalNoteDoc>(id ? `journalNotes:${id}` : null, () => collection(db, `journals/${id}/notes`))
+}
+
+export function useJournalSeen() {
+  const uid = useUid()
+  return useLiveDoc<Record<string, number>>(uid ? `users/${uid}/seenState/journals` : null)
+}
+
+// ───────────── Messages ─────────────
+
+export function useMyThreads() {
+  const uid = useUid()
+  return useLiveQuery<UserThreadDoc>(uid ? `myThreads:${uid}` : null, () => collection(db, `users/${uid}/messageThreads`))
+}
+
+export function useThread(id: string | null | undefined) {
+  return useLiveDoc<ThreadDoc>(id ? `messageThreads/${id}` : null)
+}
+
+export function useThreadMembers(id: string | null | undefined) {
+  return useLiveQuery<{ id: string; isCreator?: boolean; isAdmin?: boolean }>(id ? `threadMembers:${id}` : null, () =>
+    collection(db, `messageThreads/${id}/members`),
+  )
+}
+
+export function useMessages(id: string | null | undefined, n = 60) {
+  return useLiveQuery<MessageDoc>(
+    id ? `messages:${id}:${n}` : null,
+    () => query(collection(db, `messageThreads/${id}/messages`), orderBy('createdAt', 'desc'), limit(n)),
+    (snap) =>
+      snap.docs
+        .map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }) as MessageDoc)
+        .reverse(),
+  )
+}
+
+export function useReactions(id: string | null | undefined) {
+  return useLiveDoc<Record<string, Record<string, string>>>(id ? `messageThreads/${id}/reactions/uidToReactions` : null)
+}
+
+export function useThreadSeen(id: string | null | undefined) {
+  return useLiveDoc<Record<string, unknown>>(id ? `messageThreads/${id}/seenState/items` : null)
+}
+
+export function useTyping(id: string | null | undefined) {
+  return useLiveDoc<Record<string, unknown>>(id ? `messageThreads/${id}/typingIndicator/items` : null)
+}
+
+export function useLastMessage(id: string | null | undefined) {
+  const { data } = useMessages(id, 1)
+  return data?.[data.length - 1] ?? null
+}

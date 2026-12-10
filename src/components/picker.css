@@ -1,0 +1,63 @@
+.picker-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.picker-search input {
+  flex: 1;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-size: 15.5px;
+  color: var(--ink);
+}
+.picker-empty {
+  padding: 24px 4px;
+  text-align: center;
+}
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -8px;
+}
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 12px;
+  text-align: left;
+}
+.picker-row:hover {
+  background: var(--fill);
+}
+.picker-names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.picker-names small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.picker-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 99px;
+  border: 2px solid var(--fill-2);
+  display: grid;
+  place-items: center;
+}
+.picker-row.on .picker-check {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
