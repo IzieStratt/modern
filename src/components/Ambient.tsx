@@ -1,6 +1,6 @@
 import './ambient.css'
 
-/** Moody blurred-photo-style backdrop with film grain, echoing Retro's marketing art. */
+/** Moody blurred-photo-style backdrop with film grain. */
 export function Ambient({ tone = 'oxblood', image }: { tone?: 'oxblood' | 'teal' | 'olive' | 'night'; image?: string }) {
   return (
     <div className={`ambient ambient-${tone}`} aria-hidden="true">

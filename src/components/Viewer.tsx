@@ -1,0 +1,289 @@
+import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Link } from 'react-router'
+import { useUser } from '../data/hooks'
+import { useUI, type ViewerItem } from '../lib/ui'
+import { toDate, weekNumber } from '../lib/weeks'
+import { Avatar } from './Avatar'
+import { Comments, LikeButton, useLikeToggle } from './Comments'
+import { Icon } from './Icon'
+import { MediaActions } from './MediaActions'
+import './viewer.css'
+
+const fullDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' })
+const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
+
+export function Viewer() {
+  const viewer = useUI((s) => s.viewer)
+  return createPortal(<AnimatePresence>{viewer && <ViewerInner key="viewer" />}</AnimatePresence>, document.body)
+}
+
+function ViewerInner() {
+  const viewer = useUI((s) => s.viewer)!
+  const close = useUI((s) => s.closeViewer)
+  const setIndex = useUI((s) => s.setViewerIndex)
+  const { items, index } = viewer
+  const item = items[index]
+  const [dir, setDir] = useState(0)
+  const [showComments, setShowComments] = useState(() => window.innerWidth > 1100)
+  const [menu, setMenu] = useState(false)
+  const [burst, setBurst] = useState(0)
+  const { data: owner } = useUser(item?.ownerId)
+  const like = useLikeToggle(item)
+
+  const go = useCallback(
+    (delta: number) => {
+      const next = index + delta
+      if (next < 0) return
+      if (next >= items.length) return close()
+      setDir(delta)
+      setIndex(next)
+    },
+    [index, items.length, close, setIndex],
+  )
+
+  // keyboard
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return
+      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'l') go(1)
+      else if (e.key === 'ArrowLeft' || e.key === 'h') go(-1)
+      else if (e.key === 'Escape') close()
+      else if (e.key === 'c') setShowComments((v) => !v)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [go, close])
+
+  // preload neighbours
+  useEffect(() => {
+    for (const i of [index + 1, index + 2, index - 1]) {
+      const u = items[i]?.url
+      if (u) new Image().src = u
+    }
+  }, [index, items])
+
+  // swipe down to dismiss
+  const y = useMotionValue(0)
+  const bgOpacity = useTransform(y, [0, 300], [1, 0])
+  const scale = useTransform(y, [0, 300], [1, 0.85])
+
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    const { offset, velocity } = info
+    if (Math.abs(offset.y) > Math.abs(offset.x)) {
+      if (offset.y > 140 || velocity.y > 700) close()
+      return
+    }
+    if (offset.x < -80 || velocity.x < -500) go(1)
+    else if (offset.x > 80 || velocity.x > 500) go(-1)
+  }
+
+  const lastTap = useRef(0)
+  const onStageClick = (e: React.MouseEvent) => {
+    const now = Date.now()
+    if (now - lastTap.current < 280) {
+      // double click → like
+      lastTap.current = 0
+      if (!like.liked) like.toggle()
+      setBurst((b) => b + 1)
+      return
+    }
+    lastTap.current = now
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const x = e.clientX - rect.left
+    const target = x < rect.width * 0.3 ? -1 : 1
+    setTimeout(() => {
+      if (lastTap.current === now) go(target)
+    }, 230)
+  }
+
+  if (!item) return null
+  const created = toDate(item.createdAt)
+  const context =
+    viewer.context ?? (item.weekId ? `Week ${weekNumber(item.weekId)}` : created ? weekday.format(created) : undefined)
+
+  return (
+    <motion.div
+      className={`viewer ${showComments ? 'with-panel' : ''}`}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Photo viewer"
+    >
+      <motion.div className="viewer-bg" style={{ opacity: bgOpacity }}>
+        <AnimatePresence initial={false}>
+          <motion.img
+            key={item.url}
+            src={item.url}
+            alt=""
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.6 }}
+          />
+        </AnimatePresence>
+      </motion.div>
+
+      <div className="viewer-col">
+        <header className="viewer-head">
+          <div className="viewer-progress">
+            {items.length > 1 &&
+              items.length <= 40 &&
+              items.map((it, i) => (
+                <span key={it.id} className={i < index ? 'done' : i === index ? 'on' : ''}>
+                  {i === index && <motion.i layoutId="vp" />}
+                </span>
+              ))}
+          </div>
+          <div className="viewer-bar">
+            <Link to={`/u/${item.ownerId}`} className="viewer-who" onClick={close}>
+              <Avatar user={owner} size={36} />
+              <span>
+                <b>{owner?.username ?? viewer.ownerName ?? ''}</b>
+                {context && <small>{context}</small>}
+              </span>
+            </Link>
+            <span className="viewer-count">
+              {index + 1} of {items.length}
+            </span>
+            <button className="icon-btn glass" onClick={() => setMenu(true)} aria-label="More">
+              <Icon name="more" size={22} />
+            </button>
+            <button className="icon-btn glass" onClick={close} aria-label="Close">
+              <Icon name="close" size={20} stroke={2} />
+            </button>
+          </div>
+        </header>
+
+        <motion.div
+          className="viewer-stage"
+          style={{ y, scale }}
+          drag
+          dragDirectionLock
+          dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
+          dragElastic={{ left: 0.35, right: 0.35, top: 0.1, bottom: 0.7 }}
+          dragSnapToOrigin
+          onDragEnd={onDragEnd}
+          onClick={onStageClick}
+        >
+          <AnimatePresence initial={false} custom={dir} mode="popLayout">
+            <motion.div
+              key={item.id}
+              className="viewer-media"
+              custom={dir}
+              variants={{
+                enter: (d: number) => ({ x: d > 0 ? '40%' : d < 0 ? '-40%' : 0, opacity: 0, scale: 0.94 }),
+                center: { x: 0, opacity: 1, scale: 1 },
+                exit: (d: number) => ({ x: d > 0 ? '-30%' : '30%', opacity: 0, scale: 0.94 }),
+              }}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={{ type: 'spring', stiffness: 380, damping: 36, opacity: { duration: 0.2 } }}
+            >
+              <MediaElement item={item} />
+            </motion.div>
+          </AnimatePresence>
+          <AnimatePresence>
+            {burst > 0 && (
+              <motion.span
+                key={burst}
+                className="viewer-burst"
+                initial={{ scale: 0.2, opacity: 0 }}
+                animate={{ scale: [0.2, 1.25, 1], opacity: [0, 1, 1] }}
+                exit={{ scale: 1.5, opacity: 0 }}
+                transition={{ duration: 0.45 }}
+                onAnimationComplete={() => setTimeout(() => setBurst(0), 250)}
+              >
+                <Icon name="heart-fill" size={110} />
+              </motion.span>
+            )}
+          </AnimatePresence>
+          {index > 0 && (
+            <button
+              className="viewer-nav prev"
+              onClick={(e) => {
+                e.stopPropagation()
+                go(-1)
+              }}
+              aria-label="Previous"
+            >
+              <Icon name="chevron-left" size={26} stroke={2} />
+            </button>
+          )}
+          <button
+            className="viewer-nav next"
+            onClick={(e) => {
+              e.stopPropagation()
+              go(1)
+            }}
+            aria-label="Next"
+          >
+            <Icon name="chevron-right" size={26} stroke={2} />
+          </button>
+        </motion.div>
+
+        <footer className="viewer-foot">
+          <div className="viewer-meta">
+            <h3>{item.locationName || (created ? weekday.format(created) : '')}</h3>
+            {created && (
+              <h4>
+                {fullDate.format(created)} · {timeFmt.format(created)}
+              </h4>
+            )}
+            {item.note && <p className="viewer-note">{item.note}</p>}
+          </div>
+          <div className="viewer-actions">
+            <LikeButton state={like} />
+            <button
+              className={`icon-btn glass ${showComments ? 'on' : ''}`}
+              onClick={() => setShowComments((v) => !v)}
+              aria-label="Comments"
+            >
+              <Icon name="comment" size={23} />
+            </button>
+          </div>
+        </footer>
+      </div>
+
+      <AnimatePresence initial={false}>
+        {showComments && (
+          <motion.aside
+            className="viewer-panel"
+            initial={{ x: 40, opacity: 0 }}
+            animate={{ x: 0, opacity: 1 }}
+            exit={{ x: 40, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 40 }}
+          >
+            <div className="viewer-panel-head">
+              <b>Comments</b>
+              <button className="icon-btn sm" onClick={() => setShowComments(false)} aria-label="Hide comments">
+                <Icon name="close" size={18} stroke={2} />
+              </button>
+            </div>
+            <Comments item={item} />
+          </motion.aside>
+        )}
+      </AnimatePresence>
+
+      <MediaActions item={item} open={menu} onClose={() => setMenu(false)} />
+    </motion.div>
+  )
+}
+
+function MediaElement({ item }: { item: ViewerItem }) {
+  if (item.videoUrl) {
+    return <video src={item.videoUrl} poster={item.url} autoPlay loop playsInline controls={false} muted={false} />
+  }
+  if (!item.url && item.note) {
+    return <div className="viewer-textpost">{item.note}</div>
+  }
+  return <img src={item.url} alt="" draggable={false} />
+}

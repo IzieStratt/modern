@@ -75,7 +75,7 @@ export function Login() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="login-mark display">Retro</div>
+          <div className="login-mark display">Modern</div>
           <h1 className="login-tag serif">
             Your friends, <em>week to week</em>
           </h1>
@@ -100,7 +100,7 @@ export function Login() {
                 onSubmit={submitPhone}
               >
                 <h2 className="login-title">What's your number?</h2>
-                <p className="login-sub">We'll text you a code to sign in to your Retro account.</p>
+                <p className="login-sub">We'll text you a code to sign in.</p>
                 <div className="phone-row">
                   <label className="country">
                     <span aria-hidden="true">
@@ -131,8 +131,8 @@ export function Login() {
                   {busy ? <Spinner /> : 'Continue'}
                 </button>
                 <p className="login-fine">
-                  This is an unofficial web client. It signs you in to Retro directly from your browser — your number and
-                  session never touch any other server.
+                  Modern signs you in directly from your browser — your number and session never touch any other
+                  server.
                 </p>
               </motion.form>
             ) : (

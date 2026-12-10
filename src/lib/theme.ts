@@ -2,7 +2,7 @@ import { create } from 'zustand'
 
 export type ThemePref = 'system' | 'light' | 'dark'
 
-const KEY = 'retro-web:theme'
+const KEY = 'modern:theme'
 
 function read(): ThemePref {
   try {
