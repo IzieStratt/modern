@@ -1,0 +1,377 @@
+@import '@fontsource/dm-serif-display/400.css';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
+@import '@fontsource-variable/inter/index.css';
+
+/* Optional: a licensed copy of Retro's own display face can be dropped in by
+   setting VITE_DISPLAY_FONT_URL at build time (see README). */
+@font-face {
+  font-family: 'Retro Display Licensed';
+  src: var(--licensed-display-src, local('Roslindale Retro'));
+  font-display: swap;
+}
+
+:root {
+  --bg: #ffffff;
+  --bg-elev: #ffffff;
+  --ink: #000000;
+  --ink-2: #1c1c1c;
+  --muted: #999999;
+  --muted-2: #b2b2b2;
+  --fill: #f1f1f1;
+  --fill-2: #e8e8e8;
+  --hair: #ececec;
+  --red: #ea3337;
+  --dark: #000000;
+  --dark-ctl: #262626;
+  --dark-ctl-2: #333333;
+  --on-dark-muted: rgba(255, 255, 255, 0.62);
+  --scrim: rgba(0, 0, 0, 0.5);
+
+  --font-display: 'Retro Display Licensed', 'DM Serif Display', 'Times New Roman', serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Segoe UI', Roboto, sans-serif;
+
+  --r-tile: 12px;
+  --r-card: 18px;
+  --r-sheet: 22px;
+  --gutter: 16px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --skel-a: #f1f1f1;
+  --skel-b: #f8f8f8;
+  --sel-bg: #000;
+  --sel-ink: #fff;
+  color-scheme: light;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #000000;
+    --bg-elev: #121212;
+    --ink: #ffffff;
+    --ink-2: #e8e8e8;
+    --muted: #8a8a8a;
+    --muted-2: #5c5c5c;
+    --fill: #1c1c1e;
+    --fill-2: #2a2a2c;
+    --hair: #242424;
+    --scrim: rgba(0, 0, 0, 0.66);
+    --skel-a: #161616;
+    --skel-b: #222222;
+    --sel-bg: #fff;
+    --sel-ink: #000;
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #000000;
+  --bg-elev: #121212;
+  --ink: #ffffff;
+  --ink-2: #e8e8e8;
+  --muted: #8a8a8a;
+  --muted-2: #5c5c5c;
+  --fill: #1c1c1e;
+  --fill-2: #2a2a2c;
+  --hair: #242424;
+  --scrim: rgba(0, 0, 0, 0.66);
+  --skel-a: #161616;
+  --skel-b: #222222;
+  --sel-bg: #fff;
+  --sel-ink: #000;
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  overflow: hidden;
+  transition: background 0.3s;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+img {
+  display: block;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+::selection {
+  background: var(--sel-bg);
+  color: var(--sel-ink);
+}
+
+.display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 0.95;
+}
+
+.serif {
+  font-family: var(--font-serif);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.scroll-x::-webkit-scrollbar {
+  display: none;
+}
+
+.scroll-y {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #d6d6d6 transparent;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Buttons ---------- */
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--bg);
+  font-weight: 600;
+  font-size: 15px;
+  white-space: nowrap;
+  transition:
+    transform 0.18s var(--ease-out),
+    background 0.18s;
+}
+.pill:hover {
+  background: var(--fill);
+}
+.pill:active {
+  transform: scale(0.96);
+}
+.pill.solid {
+  background: var(--ink);
+  color: var(--bg);
+}
+.pill.solid:hover {
+  opacity: 0.86;
+}
+.pill.ghost {
+  border-color: transparent;
+  background: var(--fill);
+}
+.pill.ghost:hover {
+  background: var(--fill-2);
+}
+.pill.danger {
+  border-color: var(--red);
+  color: var(--red);
+}
+.pill.sm {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.pill.lg {
+  height: 54px;
+  padding: 0 28px;
+  font-size: 17px;
+}
+.pill.block {
+  width: 100%;
+}
+.pill:disabled {
+  opacity: 0.4;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  transition:
+    background 0.15s,
+    transform 0.15s var(--ease-out);
+}
+.icon-btn:hover {
+  background: var(--fill);
+}
+.icon-btn:active {
+  transform: scale(0.92);
+}
+.icon-btn.dark {
+  background: var(--dark-ctl);
+  color: #fff;
+}
+.icon-btn.dark:hover {
+  background: var(--dark-ctl-2);
+}
+.icon-btn.glass {
+  background: rgba(40, 40, 40, 0.42);
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  color: #fff;
+}
+.icon-btn.glass:hover {
+  background: rgba(60, 60, 60, 0.55);
+}
+.icon-btn.sm {
+  width: 32px;
+  height: 32px;
+}
+
+.badge-new {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  background: var(--red);
+}
+
+/* ---------- Inputs ---------- */
+
+.field {
+  width: 100%;
+  height: 52px;
+  border-radius: 14px;
+  border: 0;
+  background: var(--fill);
+  padding: 0 16px;
+  font-size: 17px;
+  outline: none;
+  transition: box-shadow 0.15s;
+}
+.field:focus {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+textarea.field {
+  height: auto;
+  padding: 14px 16px;
+  resize: none;
+  line-height: 1.35;
+}
+
+/* ---------- Avatars ---------- */
+
+.avatar {
+  position: relative;
+  flex: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--fill-2);
+  display: grid;
+  place-items: center;
+  color: #777;
+  font-weight: 600;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---------- Skeletons ---------- */
+
+.skel {
+  background: linear-gradient(100deg, var(--skel-a) 30%, var(--skel-b) 50%, var(--skel-a) 70%);
+  background-size: 300% 100%;
+  animation: skel 1.4s ease-in-out infinite;
+}
+@keyframes skel {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
