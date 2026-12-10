@@ -1,0 +1,209 @@
+.rewind {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #070707;
+  color: #fff;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+  user-select: none;
+}
+.rw-bg {
+  position: absolute;
+  inset: -60px;
+  background-size: cover;
+  background-position: center;
+  filter: blur(60px) saturate(1.3) brightness(0.55);
+}
+.rw-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 30%, rgb(0 0 0 / 0.65));
+  pointer-events: none;
+}
+.rw-head,
+.rw-foot,
+.rw-stage {
+  position: relative;
+  z-index: 1;
+}
+.rw-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 24px 8px;
+}
+.rw-title {
+  text-align: center;
+}
+.rw-title h1 {
+  margin: 0;
+  font-size: clamp(26px, 3.4vw, 40px);
+  font-weight: 400;
+  letter-spacing: -0.01em;
+}
+.rw-title span {
+  font-size: 14px;
+  opacity: 0.75;
+}
+.rw-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 8px 80px;
+}
+.rw-photo {
+  grid-area: 1 / 1;
+  max-width: min(100%, 900px);
+  max-height: calc(100vh - 290px);
+  border-radius: 14px;
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+  object-fit: contain;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.rw-photo:active {
+  cursor: grabbing;
+}
+.rw-nav {
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+  width: 48px;
+  height: 48px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgb(255 255 255 / 0.1);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transition: opacity 0.2s, background 0.2s;
+}
+.rw-stage:hover .rw-nav {
+  opacity: 1;
+}
+.rw-nav:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+.rw-nav.prev {
+  left: 20px;
+}
+.rw-nav.next {
+  right: 20px;
+}
+.rw-empty {
+  text-align: center;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.rw-empty h2 {
+  margin: 6px 0 0;
+  font-weight: 400;
+  font-size: 28px;
+}
+.rw-empty p {
+  opacity: 0.7;
+  margin: 0 0 10px;
+}
+.rw-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding: 8px 24px 28px;
+}
+.rw-dial {
+  position: relative;
+  width: 132px;
+  height: 132px;
+}
+.rw-dial svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.rw-tick {
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 2;
+  stroke-linecap: round;
+  cursor: pointer;
+  transition: stroke 0.25s;
+}
+.rw-tick.past {
+  stroke: rgb(255 255 255 / 0.7);
+}
+.rw-tick.on {
+  stroke: #fff;
+  stroke-width: 3;
+}
+.rw-ring {
+  fill: rgb(255 255 255 / 0.08);
+  stroke: rgb(255 255 255 / 0.15);
+  stroke-width: 2;
+}
+.rw-ring-prog {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.rw-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+}
+.rw-count {
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  translate: -50% 0;
+  font-size: 12px;
+  opacity: 0.6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rw-date {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  bottom: 40px;
+  right: 40%;
+}
+.rw-back {
+  position: absolute;
+  z-index: 2;
+  right: 24px;
+  top: 24px;
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.3);
+}
+@media (max-width: 720px) {
+  .rw-stage {
+    padding: 8px 12px;
+  }
+  .rw-nav {
+    display: none;
+  }
+  .rw-photo {
+    max-height: calc(100vh - 300px);
+  }
+  .rw-back {
+    top: auto;
+    bottom: 170px;
+    right: 50%;
+    translate: 50% 0;
+  }
+}

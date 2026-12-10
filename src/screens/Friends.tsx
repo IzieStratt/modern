@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -21,6 +21,7 @@ import { COUNTRIES, guessCountry, toE164 } from '../lib/countries'
 import { errorMessage } from '../lib/errors'
 import { toast } from '../lib/ui'
 import './friends.css'
+import { useParamFlag } from '../lib/useParamFlag'
 
 async function run(fn: () => Promise<unknown>, ok?: string) {
   try {
@@ -37,6 +38,7 @@ export function Friends() {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<'friends' | 'requests' | 'suggested'>('friends')
   const [invite, setInvite] = useState(false)
+  useParamFlag('invite', useCallback(() => setInvite(true), []))
   const searchRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {

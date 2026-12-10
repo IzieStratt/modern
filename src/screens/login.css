@@ -223,3 +223,32 @@
   color: var(--bg);
   margin-right: 2px;
 }
+
+/* Onboarding */
+.onb-input {
+  width: 100%;
+}
+.onb-user {
+  position: relative;
+  display: flex;
+}
+.onb-user span {
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 19px;
+  font-weight: 500;
+  color: var(--muted);
+  pointer-events: none;
+}
+.onb-user .phone-input {
+  padding-left: 40px;
+}
+.onb-switch {
+  margin: 18px auto 0;
+  padding: 6px 12px;
+  align-self: center;
+  color: #fff;
+  opacity: 0.8;
+}

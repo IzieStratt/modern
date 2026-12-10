@@ -1,0 +1,59 @@
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
+import { useActivity, useFriendGroups, useLastMessage, useMyThreads, useThreadSeen, useUid } from '../data/hooks'
+import type { UserThreadDoc } from '../data/types'
+import { toDate } from '../lib/weeks'
+
+const SEEN_KEY = 'modern:activitySeenAt'
+
+function readSeen() {
+  try {
+    return Number(localStorage.getItem(SEEN_KEY)) || 0
+  } catch {
+    return 0
+  }
+}
+
+const secs = (v: unknown) => (toDate(v)?.getTime() ?? 0) / 1000
+
+/** Counts for the nav: pending requests, new activity, unread chats. */
+export function useBadges() {
+  const location = useLocation()
+  const { incoming } = useFriendGroups()
+  const activity = useActivity(50)
+  const [seenAt, setSeenAt] = useState(readSeen)
+  const onActivity = location.pathname.startsWith('/activity')
+  const newest = secs(activity.data?.[0]?.createdAt)
+
+  useEffect(() => {
+    if (!onActivity || !newest || newest <= seenAt) return
+    try {
+      localStorage.setItem(SEEN_KEY, String(newest))
+    } catch {
+      /* private mode */
+    }
+    setSeenAt(newest)
+  }, [onActivity, newest, seenAt])
+
+  const activityCount = onActivity ? 0 : (activity.data ?? []).filter((a) => secs(a.createdAt) > seenAt).length
+  const [unread, setUnread] = useState<Record<string, boolean>>({})
+  const threads = useMyThreads()
+  const messages = Object.values(unread).filter(Boolean).length
+
+  const probes = (threads.data ?? []).map((t) => (
+    <ThreadProbe key={t.id} ut={t} onChange={(v) => setUnread((u) => (u[t.id] === v ? u : { ...u, [t.id]: v }))} />
+  ))
+
+  return { badges: { friends: incoming.length, activity: activityCount, messages }, probes }
+}
+
+/** Invisible: subscribes to one thread's last message + seen state and reports unread. */
+function ThreadProbe({ ut, onChange }: { ut: UserThreadDoc; onChange: (unread: boolean) => void }) {
+  const me = useUid()
+  const last = useLastMessage(ut.id)
+  const { data: seen } = useThreadSeen(ut.id)
+  const lastAt = last ? secs(last.createdAt) : 0
+  const unread = !!last && !!me && last.senderId !== me && lastAt > secs(ut.lastDeletedAt) && secs(seen?.[me]) < lastAt
+  useEffect(() => onChange(unread), [unread, onChange])
+  return null
+}

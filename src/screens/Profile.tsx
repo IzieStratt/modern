@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import QRCode from 'qrcode'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -34,6 +34,7 @@ import { toStrip } from './Home'
 import { KeysSheet } from './Keys'
 import { RecapSheet } from './Recap'
 import './profile.css'
+import { useParamFlag } from '../lib/useParamFlag'
 
 export function ProfileByUsername() {
   const { username } = useParams()
@@ -71,6 +72,8 @@ export function Profile() {
   const [keys, setKeys] = useState(false)
   const [recap, setRecap] = useState(false)
   const [menu, setMenu] = useState(false)
+  useParamFlag('keys', useCallback(() => setKeys(true), []))
+  useParamFlag('recap', useCallback(() => setRecap(true), []))
   const navigate = useNavigate()
   const openComposer = useUI((s) => s.openComposer)
   const thisWeek = currentWeekId()

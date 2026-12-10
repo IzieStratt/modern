@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -98,6 +98,17 @@ export function Home() {
     if (next > thisWeek) return
     setParams(next === thisWeek ? {} : { week: next })
   }
+
+  // `[` / `]` step through weeks (dispatched by the global shortcut handler).
+  const goRef = useRef(go)
+  useEffect(() => {
+    goRef.current = go
+  })
+  useEffect(() => {
+    const onWeek = (e: Event) => goRef.current((e as CustomEvent<number>).detail)
+    window.addEventListener('modern:week', onWeek)
+    return () => window.removeEventListener('modern:week', onWeek)
+  }, [])
 
   const viewable = entries.filter((e) => !e.locked && e.items.length)
 
