@@ -1,10 +1,16 @@
-import { initializeApp } from 'firebase/app'
+import { getApp, getApps, initializeApp } from 'firebase/app'
 import {
   browserLocalPersistence,
+  getAuth,
   indexedDBLocalPersistence,
   initializeAuth,
 } from 'firebase/auth'
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore'
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+} from 'firebase/firestore'
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import { getStorage } from 'firebase/storage'
 
@@ -17,16 +23,20 @@ const firebaseConfig = {
   storageBucket: 'retro-media-multi',
 }
 
-export const app = initializeApp(firebaseConfig)
+// getApps() guards keep hot-module reloads from initialising twice.
+const fresh = getApps().length === 0
+export const app = fresh ? initializeApp(firebaseConfig) : getApp()
 
-export const auth = initializeAuth(app, {
-  persistence: [indexedDBLocalPersistence, browserLocalPersistence],
-})
+export const auth = fresh
+  ? initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] })
+  : getAuth(app)
 
-export const db = initializeFirestore(app, {
-  ignoreUndefinedProperties: true,
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-})
+export const db = fresh
+  ? initializeFirestore(app, {
+      ignoreUndefinedProperties: true,
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+    })
+  : getFirestore(app)
 
 export const storage = getStorage(app, 'gs://retro-media-multi')
 
