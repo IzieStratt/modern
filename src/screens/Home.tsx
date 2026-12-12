@@ -88,6 +88,17 @@ export function Home() {
     }, 1000)
   }, [])
 
+  /** The index of the page under the pager's centre line. */
+  const pageAtCentre = useCallback(() => {
+    const root = pager.current
+    if (!root) return -1
+    const mid = root.getBoundingClientRect().top + root.clientHeight / 2
+    return Array.from(root.children).findIndex((c) => {
+      const r = c.getBoundingClientRect()
+      return r.top <= mid && r.bottom > mid
+    })
+  }, [])
+
   // Open on the requested week.
   const opened = useRef(false)
   useLayoutEffect(() => {
@@ -135,18 +146,13 @@ export function Home() {
     )
     for (const c of Array.from(root.children)) io.observe(c)
 
-    // Once scrolling stops, stop waiting for a target the scroll fell short of and show where it landed.
+    // Once scrolling stops, stop waiting for any target and show where the scroll landed.
     let timer = 0
     const settle = () => {
       clearTimeout(timer)
       timer = window.setTimeout(() => {
-        if (target.current === null) return
         target.current = null
-        const mid = root.getBoundingClientRect().top + root.clientHeight / 2
-        const i = Array.from(root.children).findIndex((c) => {
-          const r = c.getBoundingClientRect()
-          return r.top <= mid && r.bottom > mid
-        })
+        const i = pageAtCentre()
         if (i >= 0) showPage(i)
       }, 150)
     }
@@ -156,13 +162,13 @@ export function Home() {
       clearTimeout(timer)
       root.removeEventListener('scroll', settle)
     }
-  }, [showPage])
+  }, [showPage, pageAtCentre])
 
-  /** Step `delta` weeks: -1 is the week before, +1 the week after. */
-  const step = useRef<(delta: number) => void>(() => {})
+  /** Step `delta` weeks from page `from` (default: where the pager is heading): -1 is the week before. */
+  const step = useRef<(delta: number, from?: number) => void>(() => {})
   useEffect(() => {
-    step.current = (delta: number) => {
-      const i = (target.current ?? active) - delta
+    step.current = (delta: number, from?: number) => {
+      const i = (from ?? target.current ?? active) - delta
       if (i < 0) return
       // Past the last page, ask for the older week; that adds its page and scrolls to it.
       if (i >= weeks.length) setParams({ week: shiftWeek(thisWeek, -i) }, { replace: true })
@@ -184,7 +190,7 @@ export function Home() {
           weekId={w}
           index={i}
           live={mounted.has(i)}
-          onStep={(delta) => step.current(delta)}
+          onStep={(delta) => step.current(delta, i)}
           onToday={() => scrollToPage(0)}
         />
       ))}

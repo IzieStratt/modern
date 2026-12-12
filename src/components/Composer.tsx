@@ -97,6 +97,12 @@ export function Composer() {
       const exif = await readExif(file)
       next.push({ key: `d${++seq}`, file, preview: URL.createObjectURL(file), status: 'idle', ...exif })
     }
+    // Posting may have started while the photos were being read.
+    if (busyRef.current) {
+      next.forEach((x) => URL.revokeObjectURL(x.preview))
+      toast('Wait for these photos to finish posting.')
+      return
+    }
     setDrafts((d) => {
       // Keep what's already picked; only new photos past the limit are left out.
       const room = Math.max(0, MAX_FILES - d.length)
@@ -151,6 +157,7 @@ export function Composer() {
     })
 
   async function post() {
+    busyRef.current = true
     setBusy(true)
     let ok = 0
     const queue = drafts.filter((d) => d.status !== 'done')

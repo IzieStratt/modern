@@ -292,6 +292,13 @@
   .home-week {
     padding: 20px 16px 16px;
   }
+  .home-title-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .home-weeknav {
+    margin-left: 0;
+  }
   .home-range {
     flex-wrap: wrap;
     gap: 4px 8px;
