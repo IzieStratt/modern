@@ -10,8 +10,8 @@ test('a friendship alone never produces an unread dot', () => {
   assert.equal(threadUnread([friendship], 8, 'me', 0), false)
 })
 
-test('system and deleted events preserve the last real message’s unread state', () => {
-  for (const type of ['system', 'became_friends', 'user_left', 'users_added', 'deleted']) {
+test('friendship, leave and deleted events preserve the last real message’s unread state', () => {
+  for (const type of ['became_friends', 'user_left', 'deleted']) {
     const event = { type, createdAt: 20 }
     assert.equal(threadUnread([incoming, event], 8, 'me', 9), true)
     assert.equal(threadUnread([incoming, event], 8, 'me', 10), false)
@@ -64,4 +64,12 @@ test('looking back stops at the maximum window', () => {
   const settled = threadWindow(window, Array(MAX_THREAD_WINDOW).fill(friendship), 'me', 0)
   assert.equal(settled.limit, MAX_THREAD_WINDOW)
   assert.equal(settled.unread, false)
+})
+
+test('like Android, added-member and server system notes still count as unread', () => {
+  for (const type of ['users_added', 'system']) {
+    const note = { type, createdAt: 20 }
+    assert.equal(threadUnread([note], 1, 'me', 0), true)
+    assert.equal(threadUnread([note], 1, 'me', 20), false)
+  }
 })
