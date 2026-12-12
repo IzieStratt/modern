@@ -1,3 +1,24 @@
+/* Weeks stack vertically and snap one at a time, like the app's week pager. */
+.home-pager {
+  height: 100%;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+}
+.home-pager::-webkit-scrollbar {
+  display: none;
+}
+.home-week {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 36px 40px 28px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
 .home-head {
   margin-bottom: 18px;
 }
@@ -10,11 +31,13 @@
   margin: 0;
   font-size: 64px;
 }
-.home-weeknav {
-  display: flex;
-  gap: 2px;
-  margin-left: 8px;
-  margin-top: 8px;
+.home-ago {
+  margin-top: 10px;
+  padding: 5px 12px;
+  border-radius: 99px;
+  background: var(--fill);
+  font-size: 13px;
+  font-weight: 600;
 }
 .home-head-actions {
   margin-left: auto;
@@ -45,7 +68,7 @@
   display: flex;
   align-items: stretch;
   gap: 14px;
-  margin: 0 calc(var(--gutter) * -1) 36px;
+  margin: 0 calc(var(--gutter) * -1) 28px;
 }
 .home-mine > .strip-wrap {
   min-width: 0;
@@ -127,11 +150,35 @@
   flex: 1;
 }
 
-/* Friend cards */
-.home-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: 28px 20px;
+/* Everyone's weeks: a horizontal row that snaps card by card */
+.home-row-wrap {
+  position: relative;
+  flex: 1 0 320px;
+  display: flex;
+  margin: 0 calc(var(--gutter) * -1);
+}
+.home-row {
+  flex: 1;
+  display: flex;
+  gap: 16px;
+  padding: 0 var(--gutter);
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--gutter);
+}
+.home-row-wrap:hover .strip-arrow {
+  opacity: 1;
+}
+.home-row-empty {
+  flex: 1;
+  align-self: center;
+}
+.home-row .fcard {
+  flex: none;
+  height: 100%;
+  max-height: 640px;
+  aspect-ratio: 0.66;
+  align-self: center;
+  scroll-snap-align: start;
 }
 .fcard {
   display: flex;
@@ -154,17 +201,13 @@
   white-space: nowrap;
 }
 .fcard-card {
+  flex: 1;
+  min-height: 0;
   width: 100%;
   position: relative;
-  aspect-ratio: 2 / 3;
   border-radius: var(--r-card);
   overflow: hidden;
   background: var(--fill);
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02);
-  transition: box-shadow 0.3s;
-}
-.fcard-card:hover {
-  box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.35);
 }
 .fcard-img {
   position: absolute;
@@ -222,7 +265,7 @@
   opacity: 0.7;
 }
 .home-muted {
-  margin-top: 32px;
+  margin: 16px 0 0;
   color: var(--muted);
   font-size: 14px;
   text-align: center;
@@ -239,39 +282,14 @@
   .home-title {
     font-size: 46px;
   }
-  .home-head {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    row-gap: 4px;
-  }
-  .home-title-row {
-    display: contents;
-  }
-  .home-weeknav {
-    grid-area: 2 / 2;
-    margin: 0;
+  .home-week {
+    padding: 20px 16px 16px;
   }
   .home-range {
-    grid-area: 2 / 1;
     flex-wrap: wrap;
     gap: 4px 8px;
-    margin-top: 0;
   }
-  /* phone: horizontal carousel like the app */
-  .home-grid {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 16px;
-    gap: 16px;
-    margin: 0 -16px;
-    padding: 0 16px;
-    scrollbar-width: none;
-  }
-  .home-grid .fcard {
-    flex: none;
-    width: 62vw;
-    scroll-snap-align: start;
+  .home-row .fcard {
+    max-height: 70vh;
   }
 }
