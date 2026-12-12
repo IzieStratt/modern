@@ -1,11 +1,9 @@
-import { collection, getDocs, orderBy, query } from 'firebase/firestore'
-import { AnimatePresence, motion, type PanInfo } from 'motion/react'
+import { AnimatePresence, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Icon } from '../components/Icon'
-import { useProfileWeeks, useUid } from '../data/hooks'
+import { loadWeeks, useProfileWeeks, useUid } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
-import { db } from '../lib/firebase'
 import { hasModifier, isTyping, onButton, overlayOpen } from '../lib/keys'
 import { useUI } from '../lib/ui'
 import { currentWeekId, parseWeekId, toDate, weekIdOf, weekNumber } from '../lib/weeks'
@@ -14,16 +12,6 @@ import './rewind.css'
 
 type Mode = 'onthisweek' | 'shuffle' | 'date'
 const SLIDE_MS = 5200
-
-async function loadWeeks(uid: string, weeks: string[]) {
-  const all = await Promise.all(
-    weeks.map(async (w) => {
-      const snap = await getDocs(query(collection(db, `users/${uid}/media/${w}/items`), orderBy('createdAt', 'asc')))
-      return snap.docs.map((d) => ({ id: d.id, weekId: w, ...d.data() }) as MediaDoc)
-    }),
-  )
-  return all.flat().filter((m) => m.fullSizeURL)
-}
 
 function pickRandom<T>(arr: T[], n: number) {
   const a = [...arr]
@@ -59,7 +47,7 @@ export function Rewind() {
   const [index, setIndex] = useState(0)
   const [dir, setDir] = useState(1)
   const [playing, setPlaying] = useState(true)
-  const [progress, setProgress] = useState(0)
+  const progress = useMotionValue(0)
   const [label, setLabel] = useState('On this week')
   const dateInput = useRef<HTMLInputElement>(null)
   const openViewer = useUI((s) => s.openViewer)
@@ -73,7 +61,7 @@ export function Rewind() {
       const req = ++loadReq.current
       setItems(null)
       setIndex(0)
-      setProgress(0)
+      progress.set(0)
       setMode(m)
       let weeks: string[] = []
       if (m === 'onthisweek') {
@@ -97,7 +85,7 @@ export function Rewind() {
       if (req !== loadReq.current) return
       setItems(m === 'shuffle' || weeks.length > 1 ? (m === 'shuffle' ? pickRandom(media, 40) : media) : media)
     },
-    [uid, allWeeks],
+    [uid, allWeeks, progress],
   )
 
   const initialised = useRef(false)
@@ -112,35 +100,28 @@ export function Rewind() {
     (delta: number) => {
       if (!count) return
       setDir(delta)
-      setProgress(0)
+      progress.set(0)
       setIndex((i) => (i + delta + count) % count)
     },
-    [count],
+    [count, progress],
   )
 
-  // Auto-advance. Progress lives in a ref so advancing never happens inside a
-  // state updater (StrictMode runs those twice).
-  const progressRef = useRef(0)
-  useEffect(() => {
-    progressRef.current = 0
-  }, [index, items])
+  // Update just the SVG ring each frame. React only needs to render on a
+  // slide change. Pausing or opening the viewer preserves elapsed time.
   useEffect(() => {
     if (!playing || !count || viewerOpen) return
     let raf = 0
     let last = performance.now()
     const tick = (t: number) => {
-      progressRef.current += (t - last) / SLIDE_MS
+      const next = progress.get() + Math.max(0, t - last) / SLIDE_MS
       last = t
-      if (progressRef.current >= 1) {
-        progressRef.current = 0
-        go(1)
-      }
-      setProgress(progressRef.current)
+      if (next >= 1) go(1)
+      else progress.set(next)
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(raf)
-  }, [playing, count, go, viewerOpen])
+  }, [playing, count, go, viewerOpen, progress])
 
   // Keys.
   useEffect(() => {
@@ -247,7 +228,7 @@ export function Rewind() {
         <button className="icon-btn glass" onClick={() => load('shuffle')} aria-label="Shuffle (S)" title="Shuffle (S)">
           <Icon name="dice" size={20} />
         </button>
-        <Dial count={count} index={index} progress={progress} playing={playing} onToggle={() => setPlaying((p) => !p)} onPick={(i) => { setDir(i > index ? 1 : -1); setIndex(i); setProgress(0) }} />
+        <Dial count={count} index={index} progress={progress} playing={playing} onToggle={() => setPlaying((p) => !p)} onPick={(i) => { setDir(i > index ? 1 : -1); setIndex(i); progress.set(0) }} />
         <button className="icon-btn glass" onClick={() => dateInput.current?.showPicker?.() ?? dateInput.current?.click()} aria-label="Pick a date" title="Pick a date">
           <Icon name="calendar" size={20} />
         </button>
@@ -269,7 +250,8 @@ export function Rewind() {
 }
 
 /** Radial tick dial: one tick per photo, the active one grows with playback progress. */
-function Dial({ count, index, progress, playing, onToggle, onPick }: { count: number; index: number; progress: number; playing: boolean; onToggle: () => void; onPick: (i: number) => void }) {
+function Dial({ count, index, progress, playing, onToggle, onPick }: { count: number; index: number; progress: MotionValue<number>; playing: boolean; onToggle: () => void; onPick: (i: number) => void }) {
+  const dash = useTransform(progress, (value) => `${value * 238.8} 238.8`)
   const ticks = Math.max(count, 1)
   const R = 46
   return (
@@ -296,7 +278,7 @@ function Dial({ count, index, progress, playing, onToggle, onPick }: { count: nu
           )
         })}
         <circle cx="60" cy="60" r="38" className="rw-ring" />
-        <circle cx="60" cy="60" r="38" className="rw-ring-prog" strokeDasharray={`${progress * 238.8} 238.8`} transform="rotate(-90 60 60)" />
+        <motion.circle cx="60" cy="60" r="38" className="rw-ring-prog" strokeDasharray={dash} transform="rotate(-90 60 60)" />
       </svg>
       <button className="rw-play" onClick={onToggle} aria-label={playing ? 'Pause' : 'Play'}>
         <Icon name={playing ? 'pause' : 'play'} size={24} />

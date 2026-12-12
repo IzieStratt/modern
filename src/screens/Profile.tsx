@@ -29,7 +29,7 @@ import {
 import type { FriendDoc, UserDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
 import { toast, useUI } from '../lib/ui'
-import { currentWeekId, weekNumber, weekRangeLabel } from '../lib/weeks'
+import { currentWeekId, profileWeekIds, weekNumber, weekRangeLabel } from '../lib/weeks'
 import { toStrip } from './Home'
 import { KeysSheet } from './Keys'
 import { RecapSheet } from './Recap'
@@ -63,26 +63,24 @@ export function Profile() {
   const isMe = uid === me
   const { data: user, loading } = useUser(uid)
   const { data: info } = useUserInfo(uid)
-  const { byId } = useFriendGroups()
+  const { byId, loading: friendsLoading } = useFriendGroups()
   const friend = uid ? byId.get(uid) : undefined
   const isFriend = friend?.status === 'accepted'
   const canSee = isMe || isFriend
   const weeksQ = useProfileWeeks(canSee ? uid : null)
   const [share, setShare] = useState(false)
   const [keys, setKeys] = useState(false)
-  const [recap, setRecap] = useState(false)
+  // Keep the week while the sheet animates closed so its content isn't remounted.
+  const [recap, setRecap] = useState<{ week: string; open: boolean }>({ week: currentWeekId(), open: false })
+  const openRecap = useCallback((week: string) => setRecap({ week, open: true }), [])
   const [menu, setMenu] = useState(false)
   useParamFlag('keys', useCallback(() => setKeys(true), []))
-  useParamFlag('recap', useCallback(() => setRecap(true), []))
+  useParamFlag('recap', useCallback(() => openRecap(currentWeekId()), [openRecap]))
   const navigate = useNavigate()
   const openComposer = useUI((s) => s.openComposer)
   const thisWeek = currentWeekId()
 
-  const weeks = (() => {
-    const list = [...(weeksQ.data?.weeks ?? [])]
-    if (isMe && !list.includes(thisWeek)) list.push(thisWeek)
-    return list.sort().reverse()
-  })()
+  const weeks = canSee ? profileWeekIds(weeksQ.data?.weeks, thisWeek, isMe) : []
 
   if (!uid) return null
   if (!loading && !user)
@@ -138,7 +136,7 @@ export function Profile() {
       <div className="prof-actions">
         {isMe ? (
           <>
-            <button className="pill" onClick={() => setRecap(true)}>
+            <button className="pill" onClick={() => openRecap(thisWeek)}>
               Recaps
             </button>
             <button className="pill" onClick={() => setShare(true)}>
@@ -181,43 +179,38 @@ export function Profile() {
         </div>
       )}
 
-      {!canSee ? (
+      {!isMe && friendsLoading ? (
+        <div className="home-strip-skel"><span className="skel" /></div>
+      ) : !canSee ? (
         <div className="empty-state prof-locked">
           <Icon name="lock" size={36} stroke={1.4} />
           <h3>Friends only</h3>
           <p>Become friends with {user?.username ?? 'them'} to see their weeks.</p>
         </div>
-      ) : weeksQ.isLoading ? (
-        <div className="prof-weeks">
-          {[0, 1].map((i) => (
-            <div key={i} className="prof-week">
-              <span className="skel" style={{ width: 160, height: 18, borderRadius: 6, display: 'block', marginBottom: 12 }} />
-              <span className="skel" style={{ width: '70%', height: 176, borderRadius: 12, display: 'block' }} />
-            </div>
-          ))}
-        </div>
-      ) : weeksQ.error && !isMe ? (
-        <div className="empty-state">
-          <p>{errorMessage(weeksQ.error, "Couldn't load weeks.")}</p>
-        </div>
-      ) : weeks.length === 0 ? (
-        <div className="empty-state">
-          <Icon name="image" size={36} stroke={1.4} />
-          <h3>No weeks yet</h3>
-        </div>
       ) : (
         <div className="prof-weeks">
           {weeks.map((w, i) => (
             <WeekSection
-              key={w}
+              key={`${uid}:${w}`}
               uid={uid}
               weekId={w}
               index={i}
               isMe={isMe}
-              lockedHint={!isMe && !friend?.hasReceivedKey && i >= 4}
+              onRecap={openRecap}
               onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
             />
           ))}
+          {isMe && weeksQ.isLoading && (
+            <div className="prof-week" aria-label="Loading older weeks">
+              <span className="skel" style={{ width: 160, height: 18, borderRadius: 6, display: 'block', marginBottom: 12 }} />
+              <span className="skel" style={{ width: '70%', height: 176, borderRadius: 12, display: 'block' }} />
+            </div>
+          )}
+          {weeksQ.error ? (
+            <p className="muted">{errorMessage(weeksQ.error, "Couldn't load week history.")}</p>
+          ) : !isMe && !weeksQ.isLoading && (
+            <p className="prof-no-weeks muted">No recent photos to show.</p>
+          )}
           {!isMe && !friend?.hasReceivedKey && (
             <div className="prof-keyhint">
               <Icon name="key" size={22} />
@@ -231,7 +224,7 @@ export function Profile() {
 
       <ShareProfileSheet open={share} onClose={() => setShare(false)} user={user} />
       {isMe && <KeysSheet open={keys} onClose={() => setKeys(false)} />}
-      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} />}
+      {isMe && <RecapSheet open={recap.open} onClose={() => setRecap((r) => ({ ...r, open: false }))} initialWeek={recap.week} />}
       {!isMe && <ProfileMenu open={menu} onClose={() => setMenu(false)} uid={uid} friend={friend} user={user} />}
     </div>
   )
@@ -262,14 +255,14 @@ function WeekSection({
   weekId,
   index,
   isMe,
-  lockedHint,
+  onRecap,
   onAdd,
 }: {
   uid: string
   weekId: string
   index: number
   isMe: boolean
-  lockedHint: boolean
+  onRecap: (week: string) => void
   onAdd?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -284,20 +277,12 @@ function WeekSection({
   const openViewer = useUI((s) => s.openViewer)
   const navigate = useNavigate()
   const [menu, setMenu] = useState(false)
-  const [recap, setRecap] = useState(false)
-  const locked = !!error || (lockedHint && !items?.length)
+  const locked = error && 'code' in error && error.code === 'permission-denied'
 
   if (visible && items && items.length === 0 && !onAdd && !error) return null
 
   return (
-    <motion.section
-      ref={ref}
-      className="prof-week"
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: '-40px' }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <section ref={ref} className="prof-week">
       <div className="prof-week-head">
         <b>Week {weekNumber(weekId)}</b>
         <span className="muted">{weekRangeLabel(weekId)}</span>
@@ -306,9 +291,14 @@ function WeekSection({
         </button>
       </div>
       <div className="prof-week-strip">
-        {locked ? (
+        {error ? (
           <div className="prof-week-locked">
-            <Icon name="key" size={18} /> This week needs a key
+            {locked ? (
+              <>
+                <Icon name="lock" size={18} />
+                {!isMe && weekId === currentWeekId() ? 'Post to see this week' : 'This week is locked'}
+              </>
+            ) : errorMessage(error, "Couldn't load photos.")}
           </div>
         ) : !items ? (
           <div className="home-strip-skel">
@@ -342,12 +332,11 @@ function WeekSection({
               onClick: () => navigate(weekId === currentWeekId() ? '/' : `/?week=${weekId}`),
             },
             { label: 'Add photos', icon: 'plus', hidden: !onAdd, onClick: () => (setMenu(false), onAdd?.()) },
-            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), setRecap(true)) },
+            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), onRecap(weekId)) },
           ]}
         />
       </Sheet>
-      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} initialWeek={weekId} />}
-    </motion.section>
+    </section>
   )
 }
 

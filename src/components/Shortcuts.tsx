@@ -108,8 +108,7 @@ export function Shortcuts() {
           break
         case '/':
           e.preventDefault()
-          if (location.pathname !== '/friends') navigate('/friends')
-          requestAnimationFrame(() => window.dispatchEvent(new Event('modern:focus-search')))
+          navigate('/friends?search=1', { replace: location.pathname === '/friends' })
           break
         case '?':
           setHelp(true)

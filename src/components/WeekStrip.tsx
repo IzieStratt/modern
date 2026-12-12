@@ -35,14 +35,11 @@ export function WeekStrip({
       <div className="strip scroll-x" ref={ref}>
         <div className="strip-track">
           {items.map((it, i) => (
-            <motion.button
+            <button
               key={it.id}
+              aria-label={`Open ${it.isVideo ? 'video' : 'photo'} ${i + 1}${it.label ? `, ${it.label}` : ''}`}
               className="strip-tile"
               onClick={() => onOpen?.(i)}
-              initial={{ opacity: 0, scale: 0.92 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: Math.min(i, 10) * 0.035, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-              whileTap={{ scale: 0.96 }}
             >
               {it.note && !it.url ? (
                 <span className="strip-note">{it.note}</span>
@@ -60,7 +57,7 @@ export function WeekStrip({
                 </span>
               )}
               {it.label && <span className="strip-label">{it.label}</span>}
-            </motion.button>
+            </button>
           ))}
           {onAdd && (
             <motion.button

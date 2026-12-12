@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { Thumb } from '../components/Thumb'
 import { WeekStrip, type StripItem } from '../components/WeekStrip'
 import { markWeekSeen } from '../data/api'
+import type { FeedEntry } from '../data/feed'
 import { isUnseen, nextSeenPoint, seenTime } from '../data/seen'
 import {
   seenKey,
@@ -16,7 +17,6 @@ import {
   useUid,
   useUser,
   useWeekMedia,
-  type FeedEntry,
 } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 import { toast, useUI } from '../lib/ui'
@@ -71,6 +71,8 @@ export function Home() {
 
   const feedLoading = friendsLoading || Object.values(feed).some((e) => e.loading)
   const lockedAny = entries.some((e) => e.locked)
+  // Friends the viewer can run through, in grid order.
+  const queue = useMemo(() => entries.filter((e) => !e.locked && e.items.length).map((e) => e.uid), [entries])
 
   // Latest feed and seen state, so a viewer that runs on to the next friend uses fresh data.
   const latestRef = useRef({ entries, seen })
@@ -132,8 +134,6 @@ export function Home() {
     return () => window.removeEventListener('modern:week', onWeek)
   }, [])
 
-  const viewable = entries.filter((e) => !e.locked && e.items.length)
-
   return (
     <div className="page-wrap wide home">
       <header className="home-head">
@@ -193,6 +193,7 @@ export function Home() {
           </div>
         ) : (
           <WeekStrip
+            key={weekId}
             items={toStrip(mine ?? [])}
             size="lg"
             onOpen={(i) => openViewer({ items: mine ?? [], index: i, context: `Week ${weekNumber(weekId)}` })}
@@ -221,7 +222,7 @@ export function Home() {
       <section className="home-feed">
         {feedLoading && entries.length === 0 ? (
           <div className="home-grid">
-            {Array.from({ length: 4 }, (_, i) => (
+            {Array.from({ length: 10 }, (_, i) => (
               <div key={i} className="fcard">
                 <div className="fcard-who">
                   <span className="skel" style={{ width: 28, height: 28, borderRadius: 99 }} />
@@ -247,21 +248,18 @@ export function Home() {
             )}
           </div>
         ) : (
-          <motion.div className="home-grid" layout>
-            <AnimatePresence>
-              {entries.map((e, i) => (
-                <FriendCard
-                  key={e.uid}
-                  entry={e}
-                  unseen={e.unseen}
-                  index={i}
-                  onOpen={() => openFriends(viewable.map((v) => v.uid), viewable.findIndex((v) => v.uid === e.uid))}
-                  needsKey={!isCurrent}
-                  onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
-                />
-              ))}
-            </AnimatePresence>
-          </motion.div>
+          <div className="home-grid" key={weekId}>
+            {entries.map((e) => (
+              <FriendCard
+                key={e.uid}
+                entry={e}
+                unseen={e.unseen}
+                onOpen={() => openFriends(queue, queue.indexOf(e.uid))}
+                needsKey={!isCurrent}
+                onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
+              />
+            ))}
+          </div>
         )}
         {mutedCount > 0 && (
           <p className="home-muted">
@@ -276,7 +274,6 @@ export function Home() {
 function FriendCard({
   entry,
   unseen,
-  index,
   onOpen,
   onLocked,
   needsKey,
@@ -284,24 +281,19 @@ function FriendCard({
   needsKey?: boolean
   entry: FeedEntry
   unseen: number
-  index: number
   onOpen: () => void
   onLocked: () => void
 }) {
   const { data: user } = useUser(entry.uid)
   const items = entry.items
   const [scrub, setScrub] = useState<number | null>(null)
-  const cover = items.length ? items[scrub ?? items.length - 1] : null
+  const active = scrub !== null && scrub < items.length ? scrub : items.length - 1
+  const cover = items[active]
+  const ticks = items.slice(0, 24)
+  const activeTick = items.length > 24 ? Math.floor((active * ticks.length) / items.length) : active
 
   return (
-    <motion.div
-      className="fcard"
-      layout
-      initial={{ opacity: 0, y: 24, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ delay: Math.min(index, 12) * 0.04, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <div className="fcard">
       <Link to={`/u/${entry.uid}`} className="fcard-who">
         <Avatar user={user} size={28} />
         <span>{user?.username ?? ''}</span>
@@ -339,34 +331,16 @@ function FriendCard({
           </span>
         ) : (
           <>
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={cover?.id}
-                className="fcard-img"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: scrub === null ? 0.4 : 0.12 }}
-              >
-                <Thumb src={cover?.fullSizeURL} />
-              </motion.span>
-            </AnimatePresence>
+            <Thumb src={cover?.fullSizeURL} className="fcard-img" />
             {items.length > 1 && (
               <span className="fcard-ticks">
-                {items.slice(0, 24).map((m, i) => (
-                  <i key={m.id} className={i === (scrub ?? items.length - 1) ? 'on' : ''} />
+                {ticks.map((m, i) => (
+                  <i key={m.id} className={i === activeTick ? 'on' : ''} />
                 ))}
               </span>
             )}
             {unseen > 0 && (
-              <motion.span
-                className="badge-new fcard-badge"
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 20, delay: 0.2 }}
-              >
-                {unseen} new
-              </motion.span>
+              <span className="badge-new fcard-badge">{unseen} new</span>
             )}
             <span className="fcard-count">
               {items.length} {items.length === 1 ? 'photo' : 'photos'}
@@ -374,7 +348,7 @@ function FriendCard({
           </>
         )}
       </motion.button>
-    </motion.div>
+    </div>
   )
 }
 

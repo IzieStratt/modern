@@ -1,10 +1,10 @@
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { AnimatePresence, motion, useDragControls, useIsPresent, useMotionValue, useTransform, type PanInfo } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useUser } from '../data/hooks'
 import { hasModifier, isTyping, onButton, overlayOpen } from '../lib/keys'
-import { useUI, type ViewerItem } from '../lib/ui'
+import { useUI, type ViewerItem, type ViewerState } from '../lib/ui'
 import { toDate, weekNumber } from '../lib/weeks'
 import { Avatar } from './Avatar'
 import { Caption, Comments, LikeButton, useLikeToggle } from './Comments'
@@ -18,11 +18,11 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2
 
 export function Viewer() {
   const viewer = useUI((s) => s.viewer)
-  return createPortal(<AnimatePresence>{viewer && <ViewerInner key="viewer" />}</AnimatePresence>, document.body)
+  return createPortal(<AnimatePresence>{viewer && <ViewerInner key="viewer" viewer={viewer} />}</AnimatePresence>, document.body)
 }
 
-function ViewerInner() {
-  const viewer = useUI((s) => s.viewer)!
+function ViewerInner({ viewer }: { viewer: ViewerState }) {
+  const present = useIsPresent()
   const close = useUI((s) => s.closeViewer)
   const setIndex = useUI((s) => s.setViewerIndex)
   const { items, index } = viewer
@@ -69,6 +69,7 @@ function ViewerInner() {
 
   // keyboard
   useEffect(() => {
+    if (!present) return
     const onKey = (e: KeyboardEvent) => {
       // The ⋯ menu (or any sheet) owns the keyboard while it's open.
       if (e.defaultPrevented || isTyping(e) || hasModifier(e) || overlayOpen()) return
@@ -82,7 +83,7 @@ function ViewerInner() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, close])
+  }, [go, close, present])
 
   // preload neighbours
   useEffect(() => {
@@ -98,6 +99,7 @@ function ViewerInner() {
   const scale = useTransform(y, [0, 300], [1, 0.85])
 
   // motion doesn't swallow the click that ends a mouse drag; ignore it ourselves.
+  const dragControls = useDragControls()
   const dragged = useRef(false)
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const { offset, velocity } = info
@@ -110,27 +112,30 @@ function ViewerInner() {
     else if (offset.x > 80 || velocity.x > 500) go(-1)
   }
 
-  const lastTap = useRef(0)
-  const onStageClick = (e: React.MouseEvent) => {
-    if (dragged.current) {
-      dragged.current = false
-      return
+  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    return () => {
+      if (pendingTap.current !== null) clearTimeout(pendingTap.current)
+      pendingTap.current = null
     }
-    const now = Date.now()
-    if (now - lastTap.current < 280) {
-      // double click → like
-      lastTap.current = 0
+  }, [viewer, present, menu])
+
+  const onStageClick = (e: React.MouseEvent) => {
+    if (dragged.current) return
+    if (pendingTap.current !== null) {
+      clearTimeout(pendingTap.current)
+      pendingTap.current = null
       if (!like.liked) like.toggle()
       setBurst((b) => b + 1)
       return
     }
-    lastTap.current = now
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const x = e.clientX - rect.left
     const target = x < rect.width * 0.3 ? -1 : 1
-    setTimeout(() => {
-      if (lastTap.current === now) go(target)
-    }, 230)
+    pendingTap.current = setTimeout(() => {
+      pendingTap.current = null
+      if (useUI.getState().viewer === viewer) go(target)
+    }, 250)
   }
 
   if (!item) return null
@@ -147,6 +152,7 @@ function ViewerInner() {
       exit={{ opacity: 0, transition: { duration: 0.2 } }}
       role="dialog"
       aria-modal="true"
+      inert={!present}
       aria-label="Photo viewer"
       ref={root}
       tabIndex={-1}
@@ -160,7 +166,7 @@ function ViewerInner() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.22 }}
           />
         </AnimatePresence>
       </motion.div>
@@ -204,11 +210,20 @@ function ViewerInner() {
           className="viewer-stage"
           style={{ y, scale }}
           drag
+          dragControls={dragControls}
+          dragListener={false}
           dragDirectionLock
           dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
           dragElastic={{ left: 0.35, right: 0.35, top: 0.1, bottom: 0.7 }}
           dragSnapToOrigin
-          onDragStart={() => (dragged.current = false)}
+          onPointerDown={(e) => {
+            dragged.current = false
+            // Motion's automatic listener would start before React can stop
+            // propagation from a native video control.
+            if ((e.target as Element).closest('video, button')) return
+            dragControls.start(e)
+          }}
+          onDragStart={() => (dragged.current = true)}
           onDragEnd={onDragEnd}
           onClick={onStageClick}
         >
@@ -218,9 +233,9 @@ function ViewerInner() {
               className="viewer-media"
               custom={dir}
               variants={{
-                enter: (d: number) => ({ x: d > 0 ? '40%' : d < 0 ? '-40%' : 0, opacity: 0, scale: 0.94 }),
+                enter: (d: number) => ({ x: d > 0 ? '12%' : d < 0 ? '-12%' : 0, opacity: 0, scale: 0.99 }),
                 center: { x: 0, opacity: 1, scale: 1 },
-                exit: (d: number) => ({ x: d > 0 ? '-30%' : '30%', opacity: 0, scale: 0.94 }),
+                exit: (d: number) => ({ x: d > 0 ? '-12%' : '12%', opacity: 0, scale: 0.99 }),
               }}
               initial="enter"
               animate="center"
@@ -324,7 +339,18 @@ function ViewerInner() {
 
 function MediaElement({ item }: { item: ViewerItem }) {
   if (item.videoURL) {
-    return <video src={item.videoURL} poster={item.fullSizeURL} autoPlay muted loop playsInline controls />
+    return (
+      <video
+        src={item.videoURL}
+        poster={item.fullSizeURL}
+        autoPlay
+        muted
+        loop
+        playsInline
+        controls
+        onClick={(e) => e.stopPropagation()}
+      />
+    )
   }
   return <img src={item.fullSizeURL} alt="" draggable={false} />
 }

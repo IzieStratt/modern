@@ -75,6 +75,9 @@
   flex-direction: column;
   gap: 32px;
 }
+.prof-week ~ .prof-no-weeks {
+  display: none;
+}
 .prof-week-head {
   display: flex;
   align-items: baseline;
