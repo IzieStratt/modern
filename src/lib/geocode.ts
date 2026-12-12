@@ -45,7 +45,7 @@ async function lookup(lat: number, lon: number): Promise<string | null> {
     addressdetails: '1',
     'accept-language': navigator.language,
   }).toString()
-  const res = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin' })
+  const res = await fetch(url, { referrerPolicy: 'strict-origin-when-cross-origin', signal: AbortSignal.timeout(5000) })
   if (!res.ok) throw new Error(`Nominatim ${res.status}`)
   const body = (await res.json()) as { address?: Address }
   return body.address ? placeFromAddress(body.address) : null

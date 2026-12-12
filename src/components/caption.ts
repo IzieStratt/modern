@@ -30,8 +30,9 @@ export const rememberCaption = (mediaId: string, commentId: string | null) => us
 export function useCaption(item: MediaDoc, enabled = true) {
   const ref = useMemo(() => mediaRefOf(item), [item])
   const captionId = useCaptionId(item)
-  const { data } = useCommentsWithSource(enabled && captionId ? ref : null)
+  const { data, loading, error } = useCommentsWithSource(enabled && captionId ? ref : null)
   const caption = data?.items.find((c) => c.id === captionId)
-  return { id: captionId, caption, ready: !captionId || !!caption || (!!data && !data.fromCache) }
+  // Only a fresh, successful answer without the comment means the caption is really gone.
+  return { id: captionId, caption, ready: !captionId || !!caption || (!!data && !data.fromCache && !loading && !error) }
 }
 

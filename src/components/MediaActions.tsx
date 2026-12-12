@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
   createShareLink,
@@ -38,6 +38,10 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
     setSeeded(true)
     setCaptionText(caption?.text ?? '')
   }
+  const captionField = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (mode === 'caption' && captionReady) captionField.current?.focus()
+  }, [mode, captionReady])
   const [sendTo, setSendTo] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const closeViewer = useUI((s) => s.closeViewer)
@@ -207,8 +211,8 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
       )}
       {mode === 'caption' && (
         <textarea
+          ref={captionField}
           className="field"
-          autoFocus
           rows={3}
           disabled={!captionReady}
           placeholder={captionReady ? 'Add a caption…' : 'Loading caption…'}

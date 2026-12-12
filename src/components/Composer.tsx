@@ -93,8 +93,6 @@ export function Composer() {
   const input = useRef<HTMLInputElement>(null)
   // Read by the paste and drop handlers, which outlive a render.
   const busyRef = useRef(false)
-  // How many photos are picked, for the add handler (which outlives a render).
-  const countRef = useRef(0)
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
@@ -143,9 +141,14 @@ export function Composer() {
       // Capture order, so the strip and the posted week read oldest to newest.
       return [...d, ...next.slice(0, room)].sort((a, b) => +a.capturedAt - +b.capturedAt)
     })
-    // Name the place each photo was taken, like the app does from its GPS (only photos that fit).
-    for (const x of next.slice(0, Math.max(0, MAX_FILES - countRef.current))) {
-      if (x.latitude == null || x.longitude == null) continue
+  }, [])
+
+  // Name the place each picked photo was taken, like the app does from its GPS.
+  const looked = useRef(new Set<string>())
+  useEffect(() => {
+    for (const x of drafts) {
+      if (!x.locating || looked.current.has(x.key) || x.latitude == null || x.longitude == null) continue
+      looked.current.add(x.key)
       void placeName(x.latitude, x.longitude).then((name) =>
         setDrafts((ds) =>
           ds.map((d) =>
@@ -154,7 +157,7 @@ export function Composer() {
         ),
       )
     }
-  }, [])
+  }, [drafts])
 
   // Paste images anywhere while the composer is open.
   useEffect(() => {
@@ -216,7 +219,9 @@ export function Composer() {
           // A place name still being looked up goes up with the photo, not after it.
           let location = d.location
           if (d.locating && !d.locationEdited && d.latitude != null && d.longitude != null) {
-            location = (await placeName(d.latitude, d.longitude)) ?? ''
+            // ...but only waits a moment for it.
+            const late = new Promise<null>((r) => setTimeout(() => r(null), 3000))
+            location = (await Promise.race([placeName(d.latitude, d.longitude), late])) ?? ''
           }
           const img = await encode(d.file)
           const payload = {
@@ -250,10 +255,6 @@ export function Composer() {
       close()
     } else if (ok) toast(`${ok} posted, ${queue.length - ok} failed`, 'error')
   }
-
-  useEffect(() => {
-    countRef.current = drafts.length
-  }, [drafts.length])
 
   const pending = drafts.filter((d) => d.status !== 'done').length
   const failed = drafts.filter((d) => d.status === 'error')

@@ -61,10 +61,21 @@ export function atRest(media: HTMLElement) {
   media.style.clipPath = ''
 }
 
-/** Hides the thumbnail while the photo is flying to or from it; returns the undo. */
+// Flights hiding each thumbnail: a closing and a reopening viewer can overlap.
+const hidden = new WeakMap<HTMLElement, number>()
+
+/** Hides the thumbnail while the photo is flying to or from it; returns the undo (safe to call twice). */
 export function hideWhileFlying(el: HTMLElement) {
+  hidden.set(el, (hidden.get(el) ?? 0) + 1)
   el.style.visibility = 'hidden'
-  return () => el.style.removeProperty('visibility')
+  let undone = false
+  return () => {
+    if (undone) return
+    undone = true
+    const left = (hidden.get(el) ?? 1) - 1
+    hidden.set(el, left)
+    if (left <= 0) el.style.removeProperty('visibility')
+  }
 }
 
 export const ZOOM_EASE = [0.2, 0.9, 0.1, 1] as const

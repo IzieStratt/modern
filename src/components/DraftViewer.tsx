@@ -64,6 +64,11 @@ export function DraftViewer({
   const [captionReq, setCaptionReq] = useState<{ key: string; n: number } | null>(null)
   const reqSeq = useRef(0)
   const captionRequest = captionReq?.key === draft.key ? captionReq.n : 0
+  // Moving to another photo drops an Edit caption that wasn't finished.
+  const step = (delta: number) => {
+    setCaptionReq(null)
+    onStep(delta)
+  }
   // The place name the editor opened with; leaving it unchanged saves nothing.
   const [locStart, setLocStart] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -84,14 +89,14 @@ export function DraftViewer({
         onClose()
         return
       }
-      if (e.key === 'ArrowRight') onStep(1)
-      else if (e.key === 'ArrowLeft') onStep(-1)
+      if (e.key === 'ArrowRight') step(1)
+      else if (e.key === 'ArrowLeft') step(-1)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [menu, onClose, onStep])
+  })
 
   const keepLoc = useRef(false)
   const startLocation = () => {
@@ -169,12 +174,12 @@ export function DraftViewer({
             </motion.div>
           </AnimatePresence>
           {index > 0 && (
-            <button className="viewer-nav prev" onClick={() => onStep(-1)} aria-label="Previous photo">
+            <button className="viewer-nav prev" onClick={() => step(-1)} aria-label="Previous photo">
               <Icon name="chevron-left" size={26} stroke={2} />
             </button>
           )}
           {index < count - 1 && (
-            <button className="viewer-nav next" onClick={() => onStep(1)} aria-label="Next photo">
+            <button className="viewer-nav next" onClick={() => step(1)} aria-label="Next photo">
               <Icon name="chevron-right" size={26} stroke={2} />
             </button>
           )}
