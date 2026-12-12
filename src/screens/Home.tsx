@@ -7,7 +7,7 @@ import { Thumb } from '../components/Thumb'
 import { WeekStrip, type StripItem } from '../components/WeekStrip'
 import { markWeekSeen } from '../data/api'
 import type { FeedEntry } from '../data/feed'
-import { isUnseen, nextSeenPoint, seenTime } from '../data/seen'
+import { firstUnseenIndex, isUnseen, nextSeenPoint, seenTime } from '../data/seen'
 import {
   seenKey,
   useFeed,
@@ -55,13 +55,18 @@ export function Home() {
 
   const entries = useMemo(() => {
     const list = Object.values(feed).filter((e) => e.items.length > 0 || e.locked)
-    const unseenCount = (e: FeedEntry) => {
-      const t = uid ? seenTime(seen?.[seenKey(weekId, uid, e.uid)]) : 0
-      return e.items.filter((m) => isUnseen(m, t)).length
-    }
+    const seenAt = (e: FeedEntry) => (uid ? seenTime(seen?.[seenKey(weekId, uid, e.uid)]) : 0)
     const latest = (e: FeedEntry) => Math.max(0, ...e.items.map((m) => m.uploadedAt ?? 0))
     return list
-      .map((e) => ({ ...e, unseen: unseenCount(e), latest: latest(e) }))
+      .map((e) => {
+        const t = seenAt(e)
+        return {
+          ...e,
+          unseen: e.items.filter((m) => isUnseen(m, t)).length,
+          firstUnseen: firstUnseenIndex(e.items, t),
+          latest: latest(e),
+        }
+      })
       .sort((a, b) => {
         if (a.locked !== b.locked) return a.locked ? 1 : -1
         if (!!a.unseen !== !!b.unseen) return a.unseen ? -1 : 1
@@ -93,7 +98,7 @@ export function Home() {
         const entry = pos < queue.length ? viewable(queue[pos]) : undefined
         if (!entry) return
         const t = uid ? seenTime(seen?.[seenKey(weekId, uid, entry.uid)]) : 0
-        const firstUnseen = entry.items.findIndex((m) => isUnseen(m, t))
+        const firstUnseen = firstUnseenIndex(entry.items, t)
         openViewer({
           items: entry.items,
           index: firstUnseen > 0 ? firstUnseen : 0,
@@ -254,6 +259,7 @@ export function Home() {
                 key={e.uid}
                 entry={e}
                 unseen={e.unseen}
+                firstUnseen={e.firstUnseen}
                 onOpen={() => openFriends(queue, queue.indexOf(e.uid))}
                 needsKey={!isCurrent}
                 onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
@@ -274,6 +280,7 @@ export function Home() {
 function FriendCard({
   entry,
   unseen,
+  firstUnseen,
   onOpen,
   onLocked,
   needsKey,
@@ -281,13 +288,17 @@ function FriendCard({
   needsKey?: boolean
   entry: FeedEntry
   unseen: number
+  /** Index of the first unseen photo, or -1 when all are seen. */
+  firstUnseen: number
   onOpen: () => void
   onLocked: () => void
 }) {
   const { data: user } = useUser(entry.uid)
   const items = entry.items
   const [scrub, setScrub] = useState<number | null>(null)
-  const active = scrub !== null && scrub < items.length ? scrub : items.length - 1
+  // Show the first photo still to see, like where the viewer opens; once all are seen, the latest.
+  const resting = firstUnseen >= 0 && firstUnseen < items.length ? firstUnseen : items.length - 1
+  const active = scrub !== null && scrub < items.length ? scrub : resting
   const cover = items[active]
   const ticks = items.slice(0, 24)
   const activeTick = items.length > 24 ? Math.floor((active * ticks.length) / items.length) : active

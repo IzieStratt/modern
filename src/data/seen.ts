@@ -26,3 +26,7 @@ export const isUnseen = (m: Pick<MediaDoc, 'createdAt'>, seenAt: number) => phot
 export function nextSeenPoint(item: Pick<MediaDoc, 'createdAt'>, ...known: number[]): number | null {
   return isUnseen(item, Math.max(0, ...known)) ? photoTime(item) : null
 }
+
+/** Index of the first photo newer than `seenAt`, or -1 when every photo has been seen. */
+export const firstUnseenIndex = (items: Pick<MediaDoc, 'createdAt'>[], seenAt: number) =>
+  items.findIndex((m) => isUnseen(m, seenAt))
