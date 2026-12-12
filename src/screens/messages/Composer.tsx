@@ -5,7 +5,6 @@ import { sendMessage, setTyping } from '../../data/api'
 import type { MessageDoc } from '../../data/types'
 import { errorMessage } from '../../lib/errors'
 import { toast } from '../../lib/ui'
-import { ReplyGlyph } from './Bubble'
 import { drafts, imageFiles, replySnippet } from './data'
 
 const TYPING_THROTTLE_MS = 3000
@@ -107,7 +106,7 @@ export function Composer({
             transition={{ duration: 0.18 }}
           >
             <div className="msg-reply-chip-inner">
-              <ReplyGlyph size={16} />
+              <Icon name="reply" size={16} stroke={2} />
               <span className="msg-reply-chip-text">
                 <b>Replying to {replyName}</b>
                 <span>{replySnippet(replyTo)}</span>

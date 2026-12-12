@@ -138,7 +138,7 @@ export function Friends() {
                 )}
                 {groups.hiddenIncoming.length > 0 && (
                   <Link to="/settings/privacy" className="fr-hidden">
-                    {groups.hiddenIncoming.length} hidden {groups.hiddenIncoming.length === 1 ? 'request' : 'requests'} →
+                    {groups.hiddenIncoming.length} hidden {groups.hiddenIncoming.length === 1 ? 'request' : 'requests'} <Icon name="arrow-right" size={14} />
                   </Link>
                 )}
               </section>

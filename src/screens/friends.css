@@ -88,7 +88,9 @@ kbd {
   font-size: 14.5px;
 }
 .fr-hidden {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   margin-top: 12px;
   font-size: 14px;
   font-weight: 600;
