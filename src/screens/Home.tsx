@@ -36,17 +36,10 @@ export function toStrip(items: MediaDoc[]): StripItem[] {
   })
 }
 
-/** Home shows this week and the three before it, like the app; older weeks are reached by link. */
+/** Home shows this week and the three before it, like the app. */
 const PAGES = 4
 const AGO = ['', 'Last week', 'Two weeks ago', 'Three weeks ago']
 const isWeekId = (w: string | null): w is string => !!w && /^\d{4}_\d{2}$/.test(w)
-
-/** How many weeks `from` is before `to` (0 when it isn't before). */
-function weeksBefore(from: string, to: string) {
-  let n = 0
-  for (let w = to; w > from && n < 1000; w = shiftWeek(w, -1)) n++
-  return n
-}
 
 /**
  * Like the app, Home is a vertical, snapping pager of weeks. Each week shows your
@@ -55,15 +48,11 @@ function weeksBefore(from: string, to: string) {
 export function Home() {
   const [params, setParams] = useSearchParams()
   const thisWeek = currentWeekId()
+  const weeks = useMemo(() => Array.from({ length: PAGES }, (_, i) => shiftWeek(thisWeek, -i)), [thisWeek])
   const rawWeek = params.get('week')
-  // Ignore malformed or future ?week= values rather than crashing on them.
-  const requested = isWeekId(rawWeek) && rawWeek <= thisWeek ? rawWeek : thisWeek
-  // Pages only ever grow: reaching an older week by link or shortcut adds pages down to it.
-  const needed = weeksBefore(requested, thisWeek) + 1
-  const [depth, setDepth] = useState(PAGES)
-  if (needed > depth) setDepth(needed)
-  const count = Math.max(depth, needed)
-  const weeks = useMemo(() => Array.from({ length: count }, (_, i) => shiftWeek(thisWeek, -i)), [count, thisWeek])
+  // Ignore malformed or future ?week= values; an older week opens on the oldest page.
+  const requested = isWeekId(rawWeek) && rawWeek <= thisWeek ? (rawWeek < weeks[PAGES - 1] ? weeks[PAGES - 1] : rawWeek) : thisWeek
+  const needed = weeks.indexOf(requested) + 1
   const [active, setActive] = useState(() => needed - 1)
   // Pages mount their data once they come near the screen, then stay mounted.
   const [mounted, setMounted] = useState(() => new Set([needed - 2, needed - 1, needed]))
@@ -106,6 +95,11 @@ export function Home() {
     opened.current = true
     scrollToPage(weeks.indexOf(requested), false)
   }, [weeks, requested, scrollToPage])
+
+  // Rewrite a ?week= that doesn't name one of the pages to the page it opened on.
+  useEffect(() => {
+    if (rawWeek !== null && rawWeek !== requested) setParamsRef.current(requested === thisWeek ? {} : { week: requested }, { replace: true })
+  }, [rawWeek, requested, thisWeek])
 
   // Follow ?week= changes made elsewhere (deep links, shortcuts, history).
   useEffect(() => {
@@ -169,10 +163,7 @@ export function Home() {
   useEffect(() => {
     step.current = (delta: number, from?: number) => {
       const i = (from ?? target.current ?? active) - delta
-      if (i < 0) return
-      // Past the last page, ask for the older week; that adds its page and scrolls to it.
-      if (i >= weeks.length) setParams({ week: shiftWeek(thisWeek, -i) }, { replace: true })
-      else scrollToPage(i)
+      if (i >= 0 && i < weeks.length) scrollToPage(i)
     }
   })
   // `[` / `]` step through weeks (dispatched by the global shortcut handler).
@@ -190,6 +181,7 @@ export function Home() {
           weekId={w}
           index={i}
           live={mounted.has(i)}
+          isLast={i === weeks.length - 1}
           onStep={(delta) => step.current(delta, i)}
           onToday={() => scrollToPage(0)}
         />
@@ -202,12 +194,14 @@ function WeekPage({
   weekId,
   index,
   live,
+  isLast,
   onStep,
   onToday,
 }: {
   weekId: string
   index: number
   live: boolean
+  isLast: boolean
   onStep: (delta: number) => void
   onToday: () => void
 }) {
@@ -298,7 +292,26 @@ function WeekPage({
   )
 
   const { ref: rowRef, edges, scrollBy, update } = useDragScroll<HTMLDivElement>()
-  useEffect(() => update(), [entries.length, update])
+  // Cards arrive and re-sort as friends' weeks load, and scroll snapping keeps whichever card
+  // it last snapped to in view (often your own, which loads first). Until you scroll the row
+  // yourself, keep it at the start.
+  const rowTouched = useRef(false)
+  useEffect(() => {
+    const el = rowRef.current
+    if (!el) return
+    const touch = () => (rowTouched.current = true)
+    const opts = { passive: true }
+    for (const t of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) el.addEventListener(t, touch, opts)
+    return () => {
+      for (const t of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) el.removeEventListener(t, touch)
+    }
+  }, [rowRef])
+  const order = entries.map((e) => e.uid).join()
+  useLayoutEffect(() => {
+    const el = rowRef.current
+    if (el && !rowTouched.current && el.scrollLeft !== 0) el.scrollLeft = 0
+    update()
+  }, [order, rowRef, update])
 
   return (
     <section className="home-week" aria-label={`Week ${weekNumber(weekId)}`}>
@@ -306,7 +319,14 @@ function WeekPage({
         <div className="home-title-row">
           <Title className="display home-title">Week {weekNumber(weekId)}</Title>
           <div className="home-weeknav">
-            <button className="icon-btn" onClick={() => onStep(-1)} aria-label="Previous week" title="Previous week ([)">
+            <button
+              className="icon-btn"
+              onClick={() => onStep(-1)}
+              disabled={isLast}
+              aria-label="Previous week"
+              title="Previous week ([)"
+              style={{ opacity: isLast ? 0.25 : 1 }}
+            >
               <Icon name="chevron-left" size={22} stroke={2} />
             </button>
             <button
@@ -421,12 +441,26 @@ function WeekPage({
           )}
         </div>
         {entries.length > 0 && !edges.start && (
-          <button className="strip-arrow left" onClick={() => scrollBy(-1)} aria-label="Scroll left">
+          <button
+            className="strip-arrow left"
+            onClick={() => {
+              rowTouched.current = true
+              scrollBy(-1)
+            }}
+            aria-label="Scroll left"
+          >
             <Icon name="chevron-left" size={18} stroke={2.2} />
           </button>
         )}
         {entries.length > 0 && !edges.end && (
-          <button className="strip-arrow right" onClick={() => scrollBy(1)} aria-label="Scroll right">
+          <button
+            className="strip-arrow right"
+            onClick={() => {
+              rowTouched.current = true
+              scrollBy(1)
+            }}
+            aria-label="Scroll right"
+          >
             <Icon name="chevron-right" size={18} stroke={2.2} />
           </button>
         )}
@@ -469,6 +503,7 @@ function FriendCard({
       </Link>
       <motion.button
         className={`fcard-card ${entry.locked ? 'locked' : ''}`}
+        data-media-id={entry.locked ? undefined : cover?.id}
         onClick={entry.locked ? onLocked : onOpen}
         whileHover={{ y: -4 }}
         whileTap={{ scale: 0.97 }}
@@ -532,7 +567,7 @@ function OnThisWeek({ uid, weekId }: { uid: string | null; weekId: string }) {
     >
       <span className="otw-stack">
         {items.slice(0, 3).map((m, i) => (
-          <span key={m.id} style={{ transform: `rotate(${(i - 1) * 6}deg)`, zIndex: 3 - i }}>
+          <span key={m.id} data-media-id={m.id} style={{ transform: `rotate(${(i - 1) * 6}deg)`, zIndex: 3 - i }}>
             <Thumb src={m.fullSizeURL} />
           </span>
         ))}
