@@ -3,7 +3,7 @@ import { memo, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Avatar } from '../../components/Avatar'
 import { Icon } from '../../components/Icon'
-import { useLastMessage, useMyThreads, useThreadMembers, useThreadSeen, useUid } from '../../data/hooks'
+import { useMyThreads, useThreadMembers, useThreadSummary } from '../../data/hooks'
 import type { ThreadDoc, UserDoc, UserThreadDoc } from '../../data/types'
 import { errorMessage } from '../../lib/errors'
 import { shortAgo } from '../../lib/weeks'
@@ -105,20 +105,16 @@ const InboxRow = memo(function InboxRow({
   filter: string
   index: number
 }) {
-  const me = useUid()
+  const { me, last, unread } = useThreadSummary(ut)
   const { data: members } = useThreadMembers(ut.id)
   const others = useMemo(() => (members ?? []).map((m) => m.id).filter((u) => u !== me), [members, me])
   const users = useUsers(others)
-  const last = useLastMessage(ut.id)
-  const { data: seen } = useThreadSeen(ut.id)
 
   const group = !isDirect(thread) && (others.length > 1 || !!thread?.name)
   const title = threadTitle(thread, others, users)
   const hiddenBefore = secs(ut.lastDeletedAt)
   const visibleLast = last && msgTime(last) > hiddenBefore ? last : null
   const lastAt = visibleLast ? msgTime(visibleLast) : secs(thread?.updatedAt)
-  const mySeen = me ? secs(seen?.[me]) : 0
-  const unread = !!visibleLast && !!me && visibleLast.senderId !== me && mySeen < msgTime(visibleLast)
   const muted = ut.pushNotificationsEnabled === false
 
   // "Delete chat" hides a thread until a message newer than the deletion arrives.

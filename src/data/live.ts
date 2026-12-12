@@ -63,3 +63,33 @@ export function useLiveQuery<T>(
   const source = useMemo(() => key ? liveQuery(key, makeQuery, map) : disabled, [key])
   return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
 }
+
+/**
+ * Live query that also reports whether the result came only from the local
+ * cache, which can have gaps. It re-emits when the server confirms the result.
+ */
+function liveQueryWithSource<T>(
+  key: string,
+  makeQuery: () => Query<DocumentData>,
+  map: (snap: QuerySnapshot<DocumentData>) => T[],
+) {
+  return liveSource<{ items: T[]; fromCache: boolean }>(`qs:${key}`, (emit) =>
+    onSnapshot(
+      makeQuery(),
+      { includeMetadataChanges: true },
+      (snap) => emit({ data: { items: map(snap), fromCache: snap.metadata.fromCache }, error: null, loading: false }),
+      (error) => emit({ data: { items: [], fromCache: false }, error, loading: false }),
+    ),
+  )
+}
+
+export function useLiveQueryWithSource<T>(
+  key: string | null,
+  makeQuery: () => Query<DocumentData>,
+  map: (snap: QuerySnapshot<DocumentData>) => T[],
+): LiveState<{ items: T[]; fromCache: boolean }> {
+  // The query and mapper are derived from the key, so inline callbacks are safe.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const source = useMemo(() => key ? liveQueryWithSource(key, makeQuery, map) : disabled, [key])
+  return useSyncExternalStore(source.subscribe, source.getSnapshot, source.getSnapshot)
+}

@@ -1,8 +1,8 @@
 import { memo, useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
-import { useActivity, useFriendGroups, useLastMessage, useMyThreads, useThreadSeen, useUid } from '../data/hooks'
+import { useActivity, useFriendGroups, useMyThreads, useThreadSummary, useUid } from '../data/hooks'
+import { secs } from '../data/messages'
 import type { UserThreadDoc } from '../data/types'
-import { toDate } from '../lib/weeks'
 
 function readSeen(key: string) {
   try {
@@ -11,8 +11,6 @@ function readSeen(key: string) {
     return 0
   }
 }
-
-const secs = (v: unknown) => (toDate(v)?.getTime() ?? 0) / 1000
 
 /** Counts for the nav: pending requests, new activity, unread chats. */
 export function useBadges() {
@@ -53,11 +51,7 @@ export function useBadges() {
 
 /** Invisible: subscribes to one thread's last message + seen state and reports unread. */
 const ThreadProbe = memo(function ThreadProbe({ ut, onChange }: { ut: UserThreadDoc; onChange: (id: string, unread: boolean) => void }) {
-  const me = useUid()
-  const last = useLastMessage(ut.id)
-  const { data: seen } = useThreadSeen(ut.id)
-  const lastAt = last ? secs(last.createdAt) : 0
-  const unread = !!last && !!me && last.senderId !== me && lastAt > secs(ut.lastDeletedAt) && secs(seen?.[me]) < lastAt
+  const { unread } = useThreadSummary(ut)
   useEffect(() => onChange(ut.id, unread), [ut.id, unread, onChange])
   return null
 })
