@@ -192,3 +192,82 @@
     height: 112px;
   }
 }
+
+/* A picked photo opens in the draft viewer. */
+.cmp-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  cursor: pointer;
+}
+.cmp-open:disabled {
+  cursor: default;
+}
+.cmp-open:focus-visible {
+  outline: 2px solid #0a84ff;
+  outline-offset: -2px;
+}
+.cmp-x {
+  z-index: 1;
+}
+.cmp-has-notes {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  pointer-events: none;
+}
+
+/* ---------- Draft viewer ---------- */
+
+.draft-viewer {
+  /* Above the composer sheet; sheets opened from it stack above it again. */
+  z-index: 60;
+}
+.draft-stage {
+  cursor: default;
+  touch-action: auto;
+}
+.draft-loc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0 0 0 -6px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: text;
+  transition: background 0.15s;
+}
+.draft-loc:not(:disabled):hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.draft-loc.empty {
+  color: rgba(255, 255, 255, 0.6);
+}
+.draft-loc:disabled {
+  cursor: default;
+}
+.draft-loc-input {
+  width: min(100%, 420px);
+  margin: 0 0 0 -6px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  outline: none;
+}

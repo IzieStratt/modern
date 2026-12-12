@@ -1,10 +1,13 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { uploadToJournal, uploadToWeek } from '../data/api'
+import { mediaRefOf, postComment, uploadToJournal, uploadToWeek } from '../data/api'
 import { useUid, useWeekMedia } from '../data/hooks'
+import type { MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
+import { placeName } from '../lib/geocode'
 import { useUI, toast } from '../lib/ui'
 import { currentWeekId, weekIdOf, weekStart } from '../lib/weeks'
+import { DraftViewer, type DraftPatch } from './DraftViewer'
 import { Icon } from './Icon'
 import { Sheet } from './Sheet'
 import { Thumb } from './Thumb'
@@ -17,8 +20,19 @@ type Draft = {
   capturedAt: Date
   latitude?: number
   longitude?: number
+  /** Posted with the photo: the caption, then comments, like a live post's first comments. */
+  caption: string
+  comments: { key: string; text: string }[]
+  /** The place name posted with the photo, from its GPS unless changed by hand. */
+  location: string
+  locationEdited?: boolean
+  locating?: boolean
   status: 'idle' | 'uploading' | 'done' | 'error'
   error?: string
+  /** The posted photo, so a retry only redoes its caption and comments. */
+  media?: MediaDoc
+  /** How many of the caption and comments are posted. */
+  sent?: number
   /** The posted photo's id, so the week's live list doesn't show it twice. */
   mediaId?: string
 }
@@ -29,7 +43,11 @@ const MAX_FILES = 20
 async function readExif(file: File) {
   try {
     const exifr = (await import('exifr')).default
-    const out = await exifr.parse(file, { pick: ['DateTimeOriginal', 'CreateDate', 'latitude', 'longitude'], gps: true })
+    // latitude/longitude are computed from the raw GPS tags, so those must be picked too.
+    const out = await exifr.parse(file, {
+      gps: true,
+      pick: ['DateTimeOriginal', 'CreateDate', 'GPSLatitude', 'GPSLatitudeRef', 'GPSLongitude', 'GPSLongitudeRef'],
+    })
     const date: Date | undefined = out?.DateTimeOriginal ?? out?.CreateDate
     return {
       capturedAt: date instanceof Date && !isNaN(+date) ? date : new Date(file.lastModified),
@@ -95,7 +113,17 @@ export function Composer() {
     const next: Draft[] = []
     for (const file of list) {
       const exif = await readExif(file)
-      next.push({ key: `d${++seq}`, file, preview: URL.createObjectURL(file), status: 'idle', ...exif })
+      next.push({
+        key: `d${++seq}`,
+        file,
+        preview: URL.createObjectURL(file),
+        status: 'idle',
+        caption: '',
+        comments: [],
+        location: '',
+        locating: exif.latitude != null && exif.longitude != null,
+        ...exif,
+      })
     }
     // Posting may have started while the photos were being read.
     if (busyRef.current) {
@@ -113,6 +141,17 @@ export function Composer() {
       // Capture order, so the strip and the posted week read oldest to newest.
       return [...d, ...next.slice(0, room)].sort((a, b) => +a.capturedAt - +b.capturedAt)
     })
+    // Name the place each photo was taken, like the app does from its GPS.
+    for (const x of next) {
+      if (x.latitude == null || x.longitude == null) continue
+      void placeName(x.latitude, x.longitude).then((name) =>
+        setDrafts((ds) =>
+          ds.map((d) =>
+            d.key !== x.key ? d : { ...d, locating: false, location: d.locationEdited ? d.location : (name ?? '') },
+          ),
+        ),
+      )
+    }
   }, [])
 
   // Paste images anywhere while the composer is open.
@@ -136,9 +175,13 @@ export function Composer() {
     return () => window.removeEventListener('modern:add-files', onDrop)
   }, [add])
 
+  // The draft open in the draft viewer.
+  const [viewing, setViewing] = useState<string | null>(null)
+
   function reset() {
     drafts.forEach((d) => URL.revokeObjectURL(d.preview))
     setDrafts([])
+    setViewing(null)
   }
 
   function dismiss() {
@@ -159,18 +202,38 @@ export function Composer() {
   async function post() {
     busyRef.current = true
     setBusy(true)
+    setViewing(null)
     let ok = 0
     const queue = drafts.filter((d) => d.status !== 'done')
     for (const d of queue) {
       patch(d.key, { status: 'uploading', error: undefined })
+      let media = d.media
+      let sent = d.sent ?? 0
       try {
-        const img = await encode(d.file)
-        const payload = { ...img, capturedAt: d.capturedAt, latitude: d.latitude, longitude: d.longitude }
-        const media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
-        patch(d.key, { status: 'done', mediaId: media.id })
+        if (!media) {
+          const img = await encode(d.file)
+          const payload = {
+            ...img,
+            capturedAt: d.capturedAt,
+            latitude: d.latitude,
+            longitude: d.longitude,
+            locationName: d.location.trim() || undefined,
+          }
+          media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
+          patch(d.key, { media, mediaId: media.id })
+        }
+        const notes = [...(d.caption ? [d.caption] : []), ...d.comments.map((c) => c.text)]
+        try {
+          for (; sent < notes.length; sent++) {
+            await postComment(mediaRefOf(media), notes[sent], media, sent === 0 && !!d.caption)
+          }
+        } catch (err) {
+          throw new Error(`Photo posted, but ${sent === 0 && d.caption ? 'its caption' : 'a comment'} didn't send: ${errorMessage(err, 'try again')}`)
+        }
+        patch(d.key, { status: 'done', sent })
         ok++
       } catch (err) {
-        patch(d.key, { status: 'error', error: errorMessage(err, 'Upload failed') })
+        patch(d.key, { status: 'error', sent, error: errorMessage(err, 'Upload failed') })
       }
     }
     setBusy(false)
@@ -187,6 +250,8 @@ export function Composer() {
   const postedNow = new Set(drafts.map((d) => d.mediaId))
   const existing = albumId ? [] : (posted ?? []).filter((m) => !postedNow.has(m.id))
   const choose = () => input.current?.click()
+  const viewingIndex = drafts.findIndex((d) => d.key === viewing)
+  const viewingDraft = viewingIndex >= 0 ? drafts[viewingIndex] : undefined
 
   return (
     <Sheet open={open} onClose={dismiss} width={720} bare>
@@ -251,7 +316,19 @@ export function Composer() {
                   exit={{ opacity: 0, scale: 0.8 }}
                   title={d.error ?? (weekIdOf(d.capturedAt) !== week && !albumId ? 'Memory from an earlier week' : undefined)}
                 >
-                  <img src={d.preview} alt="" draggable={false} />
+                  <button
+                    className="cmp-open"
+                    onClick={() => setViewing(d.key)}
+                    disabled={busy}
+                    aria-label={`Open photo ${drafts.indexOf(d) + 1} to add a caption, comments or location`}
+                  >
+                    <img src={d.preview} alt="" draggable={false} />
+                  </button>
+                  {(d.caption || d.comments.length > 0) && (
+                    <span className="cmp-has-notes" aria-hidden>
+                      <Icon name="comment" size={12} stroke={2.2} />
+                    </span>
+                  )}
                   {d.status === 'uploading' && <span className="cmp-spin" />}
                   {d.status === 'done' && (
                     <span className="cmp-ok">
@@ -297,6 +374,37 @@ export function Composer() {
           )}
         </button>
       </div>
+      <AnimatePresence>
+        {open && viewingDraft && (
+          <DraftViewer
+            key="draft-viewer"
+            draft={{
+              key: viewingDraft.key,
+              preview: viewingDraft.preview,
+              capturedAt: viewingDraft.capturedAt,
+              memory: !albumId && weekIdOf(viewingDraft.capturedAt) !== week,
+              caption: viewingDraft.caption,
+              comments: viewingDraft.comments,
+              location: viewingDraft.location,
+              locating: !!viewingDraft.locating,
+              locked: busy || viewingDraft.status === 'done' || !!viewingDraft.media,
+            }}
+            index={viewingIndex}
+            count={drafts.length}
+            onChange={(p: DraftPatch) => patch(viewingDraft.key, p)}
+            onRemove={() => {
+              const next = drafts[viewingIndex + 1] ?? drafts[viewingIndex - 1]
+              remove(viewingDraft.key)
+              setViewing(next?.key ?? null)
+            }}
+            onStep={(delta) => {
+              const next = drafts[viewingIndex + delta]
+              if (next) setViewing(next.key)
+            }}
+            onClose={() => setViewing(null)}
+          />
+        )}
+      </AnimatePresence>
     </Sheet>
   )
 }
