@@ -19,8 +19,8 @@ export function formatPlace(sub?: string, locality?: string, region?: string): s
 
 /**
  * Maps an OpenStreetMap address onto Android's parts. Android's locality is the suburb where
- * there is one ("Cook, Australian Capital Territory"), and its sublocality is a neighbourhood
- * inside it ("Prospect Heights, Brooklyn New York").
+ * there is one ("Suburb, State"), and its sublocality is a neighbourhood inside it
+ * ("Neighbourhood, Suburb State").
  */
 export function placeFromAddress(a: Address): string | null {
   return formatPlace(

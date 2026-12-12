@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import { auth, call } from './firebase'
 
-/** Sends a verification SMS. `phoneNumber` must be E.164, e.g. +61400000000. */
+/** Sends a verification SMS. `phoneNumber` must be E.164, i.e. + then the country code and number. */
 export async function sendCode(phoneNumber: string) {
   return call('sendCodeV2', { phoneNumber, platform: 'web', appVersion: version })
 }

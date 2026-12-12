@@ -381,7 +381,7 @@ function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
   const { data: me } = useMe()
   const [country, setCountry] = useState(guessCountry)
   const [num, setNum] = useState('')
-  const dial = COUNTRIES.find((c) => c[0] === country)?.[2] ?? '1'
+  const dial = COUNTRIES.find((c) => c[0] === country)?.[2] ?? ''
   const link = me?.username ? `https://retro.app/u/${me.username}` : ''
   return (
     <Sheet open={open} onClose={onClose} title="Invite friends" width={440}>
@@ -392,7 +392,10 @@ function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         <Icon name="link" size={18} /> Copy my invite link
       </button>
       <div className="fr-invite-row">
-        <select className="field" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: 120 }}>
+        <select className="field" value={country} onChange={(e) => setCountry(e.target.value)} style={{ width: 120 }} aria-label="Country">
+          <option value="" disabled>
+            Country
+          </option>
           {COUNTRIES.map(([iso, , d]) => (
             <option key={iso} value={iso}>
               {iso} +{d}
@@ -403,7 +406,7 @@ function InviteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       </div>
       <button
         className="pill solid block lg"
-        disabled={num.replace(/\D/g, '').length < 6}
+        disabled={num.replace(/\D/g, '').length < 6 || (!dial && !num.trim().startsWith('+'))}
         onClick={() =>
           run(async () => {
             await inviteByPhone(toE164(dial, num))

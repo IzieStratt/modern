@@ -29,7 +29,8 @@ export function guessCountry(): string {
   } catch {
     /* ignore */
   }
-  return 'US'
+  // No guess: the user picks, rather than starting on some particular country.
+  return ''
 }
 
 /** Builds an E.164 number from a dial code and what the user typed. */
@@ -39,6 +40,6 @@ export function toE164(dial: string, input: string) {
   let digits = raw.replace(/\D/g, '')
   if (digits.startsWith('00')) return '+' + digits.slice(2)
   if (digits.startsWith(dial) && digits.length > 10) return '+' + digits
-  digits = digits.replace(/^0+/, '') // trunk prefix, e.g. AU 04xx → 4xx
+  digits = digits.replace(/^0+/, '') // national trunk prefix: a leading 0 isn't dialled after the country code
   return `+${dial}${digits}`
 }

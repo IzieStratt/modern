@@ -24,8 +24,9 @@ export function Login() {
   const [error, setError] = useState<string | null>(null)
   const [resendIn, setResendIn] = useState(0)
 
-  const dial = COUNTRIES.find((c) => c[0] === country)?.[2] ?? '1'
-  const e164 = useMemo(() => toE164(dial, number), [dial, number])
+  const dial = COUNTRIES.find((c) => c[0] === country)?.[2] ?? ''
+  // Without a country, only a number typed with its own + code can be used.
+  const e164 = useMemo(() => (dial || number.trim().startsWith('+') ? toE164(dial, number) : ''), [dial, number])
   const validPhone = /^\+\d{8,15}$/.test(e164)
 
   useEffect(() => {
@@ -104,10 +105,19 @@ export function Login() {
                 <div className="phone-row">
                   <label className="country">
                     <span aria-hidden="true">
-                      <b className="cc">{country}</b> +{dial}
+                      {country ? (
+                        <>
+                          <b className="cc">{country}</b> +{dial}
+                        </>
+                      ) : (
+                        'Country'
+                      )}
                     </span>
                     <Icon name="chevron-down" size={16} />
                     <select value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country">
+                      <option value="" disabled>
+                        Choose your country
+                      </option>
                       {COUNTRIES.map(([iso, name, d]) => (
                         <option key={iso} value={iso}>
                           {flag(iso)} {name} (+{d})

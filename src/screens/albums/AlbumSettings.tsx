@@ -364,7 +364,7 @@ function MembersSection({
                 className="field"
                 type="tel"
                 inputMode="tel"
-                placeholder="+1 555 123 4567"
+                placeholder="+ country code and number"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 aria-invalid={!!phone && !phoneOk}
