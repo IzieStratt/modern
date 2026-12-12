@@ -4,20 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { getUser } from '../../data/api'
 import type { MediaDoc, MessageDoc, ThreadDoc, UserDoc } from '../../data/types'
 import { db } from '../../lib/firebase'
-import { toDate } from '../../lib/weeks'
+export { isSystem, msgTime, secs } from '../../data/messages'
 
 export const QUICK_REACTIONS = ['❤️', '😂', '😲', '😢', '😡', '👍'] as const
-
-/** Seconds since epoch (or 0) for any backend time value. */
-export function secs(v: unknown): number {
-  const d = toDate(v)
-  return d ? d.getTime() / 1000 : 0
-}
-
-/** Best-known time of a message: server time, else the client's. */
-export function msgTime(m: MessageDoc): number {
-  return secs(m.createdAt) || m.clientCreatedAt || 0
-}
 
 /**
  * Live thread docs for many ids at once (the inbox needs them all to sort).
@@ -220,9 +209,6 @@ export function isEmojiOnly(text: string | undefined) {
 
 /** Per-thread unsent drafts (kept while the tab is open). */
 export const drafts = new Map<string, string>()
-
-const SYSTEM_TYPES = new Set(['system', 'became_friends', 'user_left', 'users_added'])
-export const isSystem = (m: MessageDoc) => SYSTEM_TYPES.has(m.type)
 
 export function replySnippet(m: MessageDoc | undefined) {
   if (!m) return 'Original message'

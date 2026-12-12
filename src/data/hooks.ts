@@ -3,7 +3,8 @@ import { collection, collectionGroup, getCountFromServer, limit, onSnapshot, ord
 import { useEffect, useMemo, useState } from 'react'
 import { auth, db } from '../lib/firebase'
 import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
-import { useLiveDoc, useLiveQuery, useRetryToken } from './live'
+import { useLiveDoc, useLiveQuery, useLiveQueryWithSource, useRetryToken } from './live'
+import { initialThreadWindow, secs, threadWindow } from './messages'
 import type {
   ActivityDoc,
   CommentDoc,
@@ -309,15 +310,16 @@ export function useThreadMembers(id: string | null | undefined) {
   )
 }
 
+const messagesQuery = (id: string, n: number) =>
+  query(collection(db, `messageThreads/${id}/messages`), orderBy('createdAt', 'desc'), limit(n))
+
+const mapMessages = (snap: QuerySnapshot) =>
+  snap.docs
+    .map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }) as MessageDoc)
+    .reverse()
+
 export function useMessages(id: string | null | undefined, n = 60) {
-  return useLiveQuery<MessageDoc>(
-    id ? `messages:${id}:${n}` : null,
-    () => query(collection(db, `messageThreads/${id}/messages`), orderBy('createdAt', 'desc'), limit(n)),
-    (snap) =>
-      snap.docs
-        .map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pending: d.metadata.hasPendingWrites }) as MessageDoc)
-        .reverse(),
-  )
+  return useLiveQuery<MessageDoc>(id ? `messages:${id}:${n}` : null, () => messagesQuery(id!, n), mapMessages)
 }
 
 export function useReactions(id: string | null | undefined) {
@@ -332,9 +334,20 @@ export function useTyping(id: string | null | undefined) {
   return useLiveDoc<Record<string, unknown>>(id ? `messageThreads/${id}/typingIndicator/items` : null)
 }
 
-export function useLastMessage(id: string | null | undefined) {
-  const { data } = useMessages(id, 1)
-  return data?.[data.length - 1] ?? null
+export function useThreadSummary(ut: UserThreadDoc) {
+  const me = useUid()
+  const { data: seen, loading } = useThreadSeen(ut.id)
+  const [window, setWindow] = useState(initialThreadWindow)
+  const { data: result } = useLiveQueryWithSource<MessageDoc>(
+    `messages:${ut.id}:${window.limit}`,
+    () => messagesQuery(ut.id, window.limit),
+    mapMessages,
+  )
+  const messages = result?.items
+  const cutoff = Math.max(secs(ut.lastDeletedAt), secs(me && seen?.[me]))
+  const next = me && !loading ? threadWindow(window, messages, me, cutoff, result?.fromCache) : window
+  if (next !== window) setWindow(next)
+  return { me, last: messages ? messages.at(-1) ?? null : next.last, unread: next.unread }
 }
 
 // ───────────── Feed (many friends' week media at once) ─────────────
