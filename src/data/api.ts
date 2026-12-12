@@ -9,6 +9,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -19,6 +20,7 @@ import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { auth, call, db, storage } from '../lib/firebase'
 import { currentWeekId, weekIdOf } from '../lib/weeks'
 import { retryFailed } from './live'
+import { nextSeenPoint, seenTime } from './seen'
 import type { CommentDoc, CoverFont, JournalDoc, MediaDoc, MessageDoc, Permission, PrivateSettings, UserDoc } from './types'
 
 export const uuid = () => crypto.randomUUID().toUpperCase()
@@ -162,9 +164,17 @@ export const hideSuggestion = (uid: string) =>
 
 // ───────────────────────── Seen state ─────────────────────────
 
-export const markWeekSeen = (weekId: string, ownerUid: string) => {
+/** Record that photos taken up to `at` (seconds) in `ownerUid`'s week have been seen. */
+export const markWeekSeen = (weekId: string, ownerUid: string, at: number) => {
   const me = myUid()
-  return setDoc(doc(db, `users/${me}/seenState/default`), { [`seen_${weekId}_${me}_${ownerUid}`]: nowSec() }, { merge: true })
+  const seenDoc = doc(db, `users/${me}/seenState/default`)
+  const key = `seen_${weekId}_${me}_${ownerUid}`
+  // Read the stored point on the server first: another device may be further
+  // ahead than this one knows, and the point must never move back.
+  return runTransaction(db, async (tx) => {
+    const stored = seenTime((await tx.get(seenDoc)).data()?.[key])
+    if (nextSeenPoint({ createdAt: at }, stored) !== null) tx.set(seenDoc, { [key]: at }, { merge: true })
+  })
 }
 
 export const markJournalSeen = (journalId: string) =>
