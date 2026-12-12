@@ -13,15 +13,6 @@ import { useConfirm } from './useConfirm'
 
 const noteDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 
-export function PinGlyph({ size = 14 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M9 3h6l-1 6 4 4H6l4-4-1-6Z" />
-      <path d="M12 13v8" />
-    </svg>
-  )
-}
-
 export function NoteBubble({
   note,
   journalId,
@@ -74,7 +65,7 @@ export function NoteBubble({
           {(showDate || pinned) && secOf(note.date) > 0 && <small>{noteDate.format(new Date(secOf(note.date) * 1000))}</small>}
           {pinned && (
             <span className="alb-note-pin" title="Pinned">
-              <PinGlyph size={13} />
+              <Icon name="pin" size={13} stroke={2} />
             </span>
           )}
         </div>

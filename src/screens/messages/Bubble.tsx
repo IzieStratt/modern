@@ -139,11 +139,11 @@ export const MessageItem = memo(function MessageItem(p: Props) {
                 ))}
                 <span className="msg-hover-sep" />
                 <button className="msg-hover-btn" onClick={() => p.onReply(m)} aria-label="Reply" title="Reply">
-                  <ReplyGlyph />
+                  <Icon name="reply" size={17} stroke={2} />
                 </button>
                 {(m.text || m.link?.url) && (
                   <button className="msg-hover-btn" onClick={copy} aria-label="Copy" title="Copy">
-                    <CopyGlyph />
+                    <Icon name="copy" size={16} stroke={2} />
                   </button>
                 )}
               </div>
@@ -382,23 +382,6 @@ function ProfileCard({ uid, title }: { uid?: string; title: string }) {
       </span>
       <Icon name="chevron-right" size={18} className="msg-entity-chev" />
     </Link>
-  )
-}
-
-export function ReplyGlyph({ size = 17 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M9.5 14.5 4.5 9.5l5-5M4.5 9.5h10a5 5 0 0 1 5 5v0a5 5 0 0 1-5 5H12" />
-    </svg>
-  )
-}
-
-function CopyGlyph() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="8.5" y="8.5" width="11" height="11" rx="2.5" />
-      <path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" />
-    </svg>
   )
 }
 

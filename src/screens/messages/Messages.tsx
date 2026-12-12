@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
+import { Icon } from '../../components/Icon'
 import { getDirectThread } from '../../data/api'
 import { errorMessage } from '../../lib/errors'
 import { Conversation } from './Conversation'
@@ -33,9 +34,7 @@ export function MessagesScreen() {
         ) : (
           <div className="empty-state msg-pane-empty">
             <span className="msg-pane-empty-icon" aria-hidden>
-              <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-                <path d="M12 4c4.7 0 8.5 3.2 8.5 7.2S16.7 18.4 12 18.4c-1 0-2-.1-2.9-.4L5 20l.9-3.6C4.4 15 3.5 13.2 3.5 11.2 3.5 7.2 7.3 4 12 4z" />
-              </svg>
+              <Icon name="chat" size={34} stroke={1.6} />
             </span>
             <h3>Your messages</h3>
             <p>Pick a conversation, or start a new one with friends.</p>

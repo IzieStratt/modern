@@ -11,7 +11,7 @@ import { useUI } from '../../lib/ui'
 import { AlbumSettingsSheet, ShareSheet } from './AlbumSettings'
 import { BookCover } from './Cover'
 import { JustifiedGrid } from './JustifiedGrid'
-import { AddNoteSheet, NoteBubble, PinGlyph } from './Notes'
+import { AddNoteSheet, NoteBubble } from './Notes'
 import { buildSections, permsOf, plural, secOf } from './albumUtils'
 import './albums.css'
 
@@ -126,7 +126,7 @@ export function AlbumScreen() {
           {pinned.length > 0 && (
             <section className="alb-section">
               <h2 className="alb-section-head">
-                <PinGlyph size={14} /> Pinned
+                <Icon name="pin" size={14} stroke={2} /> Pinned
               </h2>
               {pinned.map((n) => (
                 <NoteBubble key={n.id} note={n} journalId={id} uid={uid} canModerate={perms.isAdmin} showDate />
