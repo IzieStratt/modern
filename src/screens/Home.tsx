@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon'
 import { Thumb } from '../components/Thumb'
 import { WeekStrip, type StripItem } from '../components/WeekStrip'
 import { markWeekSeen } from '../data/api'
-import { isUnseen, photoTime, seenTime } from '../data/seen'
+import { isUnseen, nextSeenPoint, seenTime } from '../data/seen'
 import {
   seenKey,
   useFeed,
@@ -72,38 +72,47 @@ export function Home() {
   const feedLoading = friendsLoading || Object.values(feed).some((e) => e.loading)
   const lockedAny = entries.some((e) => e.locked)
 
+  // Latest feed and seen state, so a viewer that runs on to the next friend uses fresh data.
+  const latestRef = useRef({ entries, seen })
+  useEffect(() => {
+    latestRef.current = { entries, seen }
+  }, [entries, seen])
   // Seen points written this session, which the live seen doc may not reflect yet.
   const markedRef = useRef(new Map<string, number>())
-  const seenRef = useRef(seen)
-  useEffect(() => {
-    seenRef.current = seen
-  }, [seen])
-  const openFriend = useCallback(
-    (i: number) => {
-      const viewable = entries.filter((e) => !e.locked && e.items.length)
-      const entry = viewable[i]
-      if (!entry) return
-      const t = uid ? seenTime(seen?.[seenKey(weekId, uid, entry.uid)]) : 0
-      const firstUnseen = entry.items.findIndex((m) => isUnseen(m, t))
-      openViewer({
-        items: entry.items,
-        index: firstUnseen > 0 ? firstUnseen : 0,
-        context: `Week ${weekNumber(weekId)}`,
-        // Like Android, advance the seen point photo by photo and never move it back.
-        onShow: (item) => {
-          if (!uid) return
-          const k = seenKey(weekId, uid, entry.uid)
-          const at = photoTime(item)
-          if (!isUnseen(item, Math.max(seenTime(seenRef.current?.[k]), markedRef.current.get(k) ?? 0))) return
-          markedRef.current.set(k, at)
-          markWeekSeen(weekId, entry.uid, at).catch(() => {
-            if (markedRef.current.get(k) === at) markedRef.current.delete(k)
-          })
-        },
-        onEnd: viewable[i + 1] ? () => openFriend(i + 1) : undefined,
-      })
+
+  /** View `queue[start]`'s week, then run on through the rest of the queue in order. */
+  const openFriends = useCallback(
+    (queue: string[], start: number) => {
+      const open = (from: number) => {
+        const { entries, seen } = latestRef.current
+        const viewable = (u: string) => entries.find((e) => e.uid === u && !e.locked && e.items.length)
+        let pos = from
+        while (pos < queue.length && !viewable(queue[pos])) pos++
+        const entry = pos < queue.length ? viewable(queue[pos]) : undefined
+        if (!entry) return
+        const t = uid ? seenTime(seen?.[seenKey(weekId, uid, entry.uid)]) : 0
+        const firstUnseen = entry.items.findIndex((m) => isUnseen(m, t))
+        openViewer({
+          items: entry.items,
+          index: firstUnseen > 0 ? firstUnseen : 0,
+          context: `Week ${weekNumber(weekId)}`,
+          // Like Android, advance the seen point photo by photo and never move it back.
+          onShow: (item) => {
+            if (!uid) return
+            const k = seenKey(weekId, uid, entry.uid)
+            const at = nextSeenPoint(item, seenTime(latestRef.current.seen?.[k]), markedRef.current.get(k) ?? 0)
+            if (at === null) return
+            markedRef.current.set(k, at)
+            markWeekSeen(weekId, entry.uid, at).catch(() => {
+              if (markedRef.current.get(k) === at) markedRef.current.delete(k)
+            })
+          },
+          onEnd: queue.slice(pos + 1).some(viewable) ? () => open(pos + 1) : undefined,
+        })
+      }
+      open(start)
     },
-    [entries, openViewer, seen, uid, weekId],
+    [openViewer, uid, weekId],
   )
 
   const go = (delta: number) => {
@@ -246,7 +255,7 @@ export function Home() {
                   entry={e}
                   unseen={e.unseen}
                   index={i}
-                  onOpen={() => openFriend(viewable.findIndex((v) => v.uid === e.uid))}
+                  onOpen={() => openFriends(viewable.map((v) => v.uid), viewable.findIndex((v) => v.uid === e.uid))}
                   needsKey={!isCurrent}
                   onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
                 />

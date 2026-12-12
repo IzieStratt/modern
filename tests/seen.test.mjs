@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isUnseen, photoTime, seenTime } from '../src/data/seen.ts'
+import { isUnseen, nextSeenPoint, photoTime, seenTime } from '../src/data/seen.ts'
 
 test('weekly photos are compared by when they were taken, not uploaded', () => {
   const photo = { createdAt: 100, uploadedAt: 500 }
@@ -27,4 +27,17 @@ test('photo times accept seconds or Firestore timestamps', () => {
   assert.equal(photoTime({ createdAt: 42.5 }), 42.5)
   assert.equal(photoTime({ createdAt: { seconds: 42 } }), 42)
   assert.equal(photoTime({ createdAt: undefined }), 0)
+})
+
+test('showing a photo advances the seen point only forward', () => {
+  const photos = [{ createdAt: 10 }, { createdAt: 20 }, { createdAt: 30 }]
+  // First view records the photo's own capture time.
+  assert.equal(nextSeenPoint(photos[1], 0), 20)
+  // Swiping back to an earlier, already covered photo writes nothing.
+  assert.equal(nextSeenPoint(photos[0], 20), null)
+  // Showing the same photo again writes nothing.
+  assert.equal(nextSeenPoint(photos[1], 20), null)
+  // A point stored by another device further ahead wins over this session's.
+  assert.equal(nextSeenPoint(photos[2], 20, 35), null)
+  assert.equal(nextSeenPoint(photos[2], 20, 25), 30)
 })

@@ -21,3 +21,8 @@ export function seenTime(v: unknown): number {
 }
 
 export const isUnseen = (m: Pick<MediaDoc, 'createdAt'>, seenAt: number) => photoTime(m) > seenAt + ROUNDING
+
+/** The seen point to record once `item` has been shown, or null if a known point already covers it. */
+export function nextSeenPoint(item: Pick<MediaDoc, 'createdAt'>, ...known: number[]): number | null {
+  return isUnseen(item, Math.max(0, ...known)) ? photoTime(item) : null
+}
