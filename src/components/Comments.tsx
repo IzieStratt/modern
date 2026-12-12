@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { create } from 'zustand'
 import {
   deleteComment,
   like,
@@ -71,11 +72,26 @@ export function LikeButton({ state }: { state: ReturnType<typeof useLikeToggle> 
   )
 }
 
+/**
+ * Captions written this session, by media id. The viewer holds a snapshot of the
+ * media doc, so its captionCommentId doesn't update when the owner adds one.
+ */
+const usePostedCaptions = create<{ ids: Record<string, string>; add: (mediaId: string, commentId: string) => void }>()(
+  (set) => ({ ids: {}, add: (mediaId, commentId) => set((s) => ({ ids: { ...s.ids, [mediaId]: commentId } })) }),
+)
+
+/** The id of the comment that holds the post's caption, if it has one. */
+function useCaptionId(item: MediaDoc) {
+  const posted = usePostedCaptions((s) => s.ids[item.id])
+  return posted ?? item.captionCommentId ?? null
+}
+
 /** The post's caption (stored as a comment referenced by captionCommentId). */
 export function Caption({ item }: { item: MediaDoc }) {
   const ref = useMemo(() => mediaRefOf(item), [item])
-  const { data } = useComments(item.captionCommentId ? ref : null)
-  const caption = data?.find((c) => c.id === item.captionCommentId)
+  const captionId = useCaptionId(item)
+  const { data } = useComments(captionId ? ref : null)
+  const caption = data?.find((c) => c.id === captionId)
   if (!caption) return null
   return <p className="viewer-caption">{caption.text}</p>
 }
@@ -89,12 +105,17 @@ export function Comments({ item }: { item: MediaDoc }) {
   const { data: likes } = useMediaLikes(ref, isOwner)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
-  const [mode, setMode] = useState<'comment' | 'caption' | 'private'>('comment')
+  const [mode, setMode] = useState<'comment' | 'private'>('comment')
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const close = useUI((s) => s.closeViewer)
+  const captionId = useCaptionId(item)
+  const addCaption = usePostedCaptions((s) => s.add)
 
-  const visible = (comments ?? []).filter((c) => c.id !== item.captionCommentId)
+  const caption = comments?.find((c) => c.id === captionId)
+  const visible = (comments ?? []).filter((c) => c.id !== captionId)
+  // The owner's first comment on a post without a caption becomes its caption, like the app.
+  const writesCaption = isOwner && mode === 'comment' && !loading && !error && !caption && visible.length === 0
   const likesByComment = useMemo(() => {
     const m = new Map<string, string[]>()
     for (const l of commentLikes ?? []) m.set(l.targetCommentId, [...(m.get(l.targetCommentId) ?? []), l.uid])
@@ -116,7 +137,8 @@ export function Comments({ item }: { item: MediaDoc }) {
         await replyPrivately(ref, item.creatorId, t)
         toast('Sent privately')
       } else {
-        await postComment(ref, t, item, mode === 'caption')
+        const id = await postComment(ref, t, item, writesCaption)
+        if (writesCaption) addCaption(item.id, id)
       }
       setText('')
       setMode('comment')
@@ -127,8 +149,27 @@ export function Comments({ item }: { item: MediaDoc }) {
     }
   }
 
-  const placeholder =
-    mode === 'caption' ? 'Write a caption…' : mode === 'private' ? 'Reply privately…' : 'Add a comment…'
+  const renderRow = (c: CommentDoc, isCaption = false) => (
+    <CommentRow
+      key={c.id}
+      c={c}
+      isCaption={isCaption}
+      canDelete={c.uid === uid || isOwner}
+      likedBy={likesByComment.get(c.id) ?? []}
+      me={uid}
+      onReply={(username) => {
+        setText((t) => (t.startsWith(`@${username}`) ? t : `@${username} ${t}`))
+        inputRef.current?.focus()
+      }}
+      onDelete={() => deleteComment(ref, c.id).catch((e) => toast(errorMessage(e), 'error'))}
+      onLike={(liked) =>
+        (liked ? unlikeComment(ref, c.id) : likeComment(ref, c.id)).catch((e) => toast(errorMessage(e), 'error'))
+      }
+      onNavigate={close}
+    />
+  )
+
+  const placeholder = writesCaption ? 'Add a caption…' : mode === 'private' ? 'Reply privately…' : 'Add a comment…'
 
   return (
     <div className="comments">
@@ -136,39 +177,18 @@ export function Comments({ item }: { item: MediaDoc }) {
       <div className="comments-list scroll-y" ref={listRef}>
         {loading && <p className="comments-empty">Loading…</p>}
         {!loading && error && <p className="comments-empty">Comments aren't available for this photo.</p>}
-        {!loading && !error && visible.length === 0 && (
+        {caption && renderRow(caption, true)}
+        {!loading && !error && !caption && visible.length === 0 && (
           <div className="comments-empty">
             <Icon name="comment" size={30} stroke={1.4} />
             <p>No comments yet</p>
           </div>
         )}
         <AnimatePresence initial={false}>
-          {visible.map((c) => (
-            <CommentRow
-              key={c.id}
-              c={c}
-              canDelete={c.uid === uid || isOwner}
-              likedBy={likesByComment.get(c.id) ?? []}
-              me={uid}
-              onReply={(username) => {
-                setText((t) => (t.startsWith(`@${username}`) ? t : `@${username} ${t}`))
-                inputRef.current?.focus()
-              }}
-              onDelete={() => deleteComment(ref, c.id).catch((e) => toast(errorMessage(e), 'error'))}
-              onLike={(liked) =>
-                (liked ? unlikeComment(ref, c.id) : likeComment(ref, c.id)).catch((e) => toast(errorMessage(e), 'error'))
-              }
-              onNavigate={close}
-            />
-          ))}
+          {visible.map((c) => renderRow(c))}
         </AnimatePresence>
       </div>
       <div className="comments-modes">
-        {isOwner && !item.captionCommentId && (
-          <button className={mode === 'caption' ? 'on' : ''} onClick={() => setMode(mode === 'caption' ? 'comment' : 'caption')}>
-            <Icon name="pencil" size={14} /> Caption
-          </button>
-        )}
         {!isOwner && (
           <button className={mode === 'private' ? 'on' : ''} onClick={() => setMode(mode === 'private' ? 'comment' : 'private')}>
             <Icon name="lock" size={14} /> Reply privately
@@ -263,6 +283,7 @@ function LikerRow({ uid }: { uid: string }) {
 
 function CommentRow({
   c,
+  isCaption,
   canDelete,
   likedBy,
   me,
@@ -272,6 +293,8 @@ function CommentRow({
   onNavigate,
 }: {
   c: CommentDoc
+  /** The post's caption, shown first and set apart from the comments. */
+  isCaption?: boolean
   canDelete: boolean
   likedBy: string[]
   me: string | null
@@ -284,7 +307,7 @@ function CommentRow({
   const liked = !!me && likedBy.includes(me)
   return (
     <motion.div
-      className="comment"
+      className={`comment ${isCaption ? 'caption' : ''}`}
       layout
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
