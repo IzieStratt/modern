@@ -123,7 +123,7 @@ export function Profile() {
             Last photo: {info.lastLocation}
           </li>
         )}
-        {!isMe && <MutualLine uid={uid} />}
+        {!isMe && <MutualLine key={uid} uid={uid} />}
       </ul>
 
       <div className="prof-actions">
@@ -237,7 +237,7 @@ function MutualLine({ uid }: { uid: string }) {
         </span>
         {label}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={label} width={420}>
+      <Sheet open={open} onClose={() => setOpen(false)} title="Friends in Common" width={420}>
         <div className="row-list">
           {data.map((m) => (
             <MutualRow key={m} uid={m} onPick={() => setOpen(false)} />

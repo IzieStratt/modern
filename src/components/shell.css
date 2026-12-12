@@ -160,7 +160,11 @@
   display: none;
 }
 
-/* Immersive pages (Rewind) paint their backdrop under the whole shell, sidebar included */
+/* Immersive pages (Rewind) paint their backdrop under the whole shell, sidebar included.
+   The dark body keeps the white sidebar readable before Rewind (lazy-loaded) mounts its backdrop. */
+body:has(.shell.immersive) {
+  background: #070707;
+}
 .shell.immersive {
   position: relative;
   z-index: 1;

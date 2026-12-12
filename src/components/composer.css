@@ -162,6 +162,10 @@
   color: var(--ink);
   cursor: pointer;
 }
+.cmp-drop:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 .cmp-drop b {
   font-size: 17px;
   margin-top: 8px;

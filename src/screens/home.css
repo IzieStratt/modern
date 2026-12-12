@@ -1,6 +1,7 @@
 /* Weeks stack vertically and snap one at a time, like the app's week pager. */
 .home-pager {
   height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
   scroll-snap-type: y mandatory;
   overscroll-behavior-y: contain;
@@ -30,6 +31,12 @@
 .home-title {
   margin: 0;
   font-size: 64px;
+}
+.home-weeknav {
+  display: flex;
+  gap: 2px;
+  margin-left: 8px;
+  margin-top: 8px;
 }
 .home-ago {
   margin-top: 10px;

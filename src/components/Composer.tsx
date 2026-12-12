@@ -19,6 +19,8 @@ type Draft = {
   longitude?: number
   status: 'idle' | 'uploading' | 'done' | 'error'
   error?: string
+  /** The posted photo's id, so the week's live list doesn't show it twice. */
+  mediaId?: string
 }
 
 const MAX_EDGE = 2400
@@ -71,11 +73,21 @@ export function Composer() {
   const [busy, setBusy] = useState(false)
   const [over, setOver] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  // Read by the paste and drop handlers, which outlive a render.
+  const busyRef = useRef(false)
+  useEffect(() => {
+    busyRef.current = busy
+  }, [busy])
   const week = currentWeekId()
   // Photos already in this week, shown before the new ones like the app's composer strip.
   const { data: posted } = useWeekMedia(open && !albumId ? uid : null, week)
 
   const add = useCallback(async (files: Iterable<File>) => {
+    // Photos added mid-upload would be dropped when the composer closes.
+    if (busyRef.current) {
+      toast('Wait for these photos to finish posting.')
+      return
+    }
     const list = [...files].filter((f) => f.type.startsWith('image/'))
     const skipped = [...files].filter((f) => f.type.startsWith('video/')).length
     if (skipped) toast('Video uploads need the mobile app — photos only here.')
@@ -86,10 +98,14 @@ export function Composer() {
       next.push({ key: `d${++seq}`, file, preview: URL.createObjectURL(file), status: 'idle', ...exif })
     }
     setDrafts((d) => {
+      // Keep what's already picked; only new photos past the limit are left out.
+      const room = Math.max(0, MAX_FILES - d.length)
+      if (next.length > room) {
+        toast(`Up to ${MAX_FILES} photos at a time.`)
+        next.slice(room).forEach((x) => URL.revokeObjectURL(x.preview))
+      }
       // Capture order, so the strip and the posted week read oldest to newest.
-      const all = [...d, ...next].sort((a, b) => +a.capturedAt - +b.capturedAt)
-      if (all.length > MAX_FILES) toast(`Up to ${MAX_FILES} photos at a time.`)
-      return all.slice(0, MAX_FILES)
+      return [...d, ...next.slice(0, room)].sort((a, b) => +a.capturedAt - +b.capturedAt)
     })
   }, [])
 
@@ -143,9 +159,8 @@ export function Composer() {
       try {
         const img = await encode(d.file)
         const payload = { ...img, capturedAt: d.capturedAt, latitude: d.latitude, longitude: d.longitude }
-        if (albumId) await uploadToJournal(albumId, payload)
-        else await uploadToWeek(payload)
-        patch(d.key, { status: 'done' })
+        const media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
+        patch(d.key, { status: 'done', mediaId: media.id })
         ok++
       } catch (err) {
         patch(d.key, { status: 'error', error: errorMessage(err, 'Upload failed') })
@@ -162,7 +177,8 @@ export function Composer() {
   const pending = drafts.filter((d) => d.status !== 'done').length
   const failed = drafts.filter((d) => d.status === 'error')
   const memories = drafts.filter((d) => weekIdOf(d.capturedAt) !== week).length
-  const existing = albumId ? [] : (posted ?? [])
+  const postedNow = new Set(drafts.map((d) => d.mediaId))
+  const existing = albumId ? [] : (posted ?? []).filter((m) => !postedNow.has(m.id))
   const choose = () => input.current?.click()
 
   return (
@@ -257,7 +273,7 @@ export function Composer() {
           </p>
         )}
 
-        <button className="cmp-drop" onClick={choose}>
+        <button className="cmp-drop" onClick={choose} disabled={busy}>
           <motion.span className="cmp-drop-icon" animate={over ? { scale: 1.12, rotate: -4 } : { scale: 1, rotate: 0 }}>
             <Icon name="image" size={30} stroke={1.4} />
           </motion.span>

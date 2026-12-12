@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { create } from 'zustand'
 import {
+  deleteCaption,
   deleteComment,
   like,
   likeComment,
@@ -12,7 +13,7 @@ import {
   unlike,
   unlikeComment,
 } from '../data/api'
-import { useCommentLikes, useComments, useMediaLikes, useMyLike, useUid, useUser } from '../data/hooks'
+import { useCommentLikes, useComments, useCommentsWithSource, useMediaLikes, useMyLike, useUid, useUser } from '../data/hooks'
 import type { CommentDoc, MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
 import { toast, useUI } from '../lib/ui'
@@ -76,14 +77,16 @@ export function LikeButton({ state }: { state: ReturnType<typeof useLikeToggle> 
  * Captions written this session, by media id. The viewer holds a snapshot of the
  * media doc, so its captionCommentId doesn't update when the owner adds one.
  */
-const usePostedCaptions = create<{ ids: Record<string, string>; add: (mediaId: string, commentId: string) => void }>()(
-  (set) => ({ ids: {}, add: (mediaId, commentId) => set((s) => ({ ids: { ...s.ids, [mediaId]: commentId } })) }),
-)
+const usePostedCaptions = create<{
+  /** The caption comment id, or null once the caption was deleted. */
+  ids: Record<string, string | null>
+  set: (mediaId: string, commentId: string | null) => void
+}>()((set) => ({ ids: {}, set: (mediaId, commentId) => set((s) => ({ ids: { ...s.ids, [mediaId]: commentId } })) }))
 
 /** The id of the comment that holds the post's caption, if it has one. */
 function useCaptionId(item: MediaDoc) {
   const posted = usePostedCaptions((s) => s.ids[item.id])
-  return posted ?? item.captionCommentId ?? null
+  return posted !== undefined ? posted : (item.captionCommentId ?? null)
 }
 
 /** The post's caption (stored as a comment referenced by captionCommentId). */
@@ -99,7 +102,8 @@ export function Caption({ item }: { item: MediaDoc }) {
 export function Comments({ item }: { item: MediaDoc }) {
   const uid = useUid()
   const ref = useMemo(() => mediaRefOf(item), [item])
-  const { data: comments, loading, error } = useComments(ref)
+  const { data: result, loading, error } = useCommentsWithSource(ref)
+  const comments = result?.items
   const { data: commentLikes } = useCommentLikes(ref)
   const isOwner = item.creatorId === uid
   const { data: likes } = useMediaLikes(ref, isOwner)
@@ -110,12 +114,14 @@ export function Comments({ item }: { item: MediaDoc }) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const close = useUI((s) => s.closeViewer)
   const captionId = useCaptionId(item)
-  const addCaption = usePostedCaptions((s) => s.add)
+  const setCaption = usePostedCaptions((s) => s.set)
 
   const caption = comments?.find((c) => c.id === captionId)
   const visible = (comments ?? []).filter((c) => c.id !== captionId)
   // The owner's first comment on a post without a caption becomes its caption, like the app.
-  const writesCaption = isOwner && mode === 'comment' && !loading && !error && !caption && visible.length === 0
+  // Cached results may miss newer comments, so wait for the server's answer.
+  const writesCaption =
+    isOwner && mode === 'comment' && !!result && !result.fromCache && !error && !caption && visible.length === 0
   const likesByComment = useMemo(() => {
     const m = new Map<string, string[]>()
     for (const l of commentLikes ?? []) m.set(l.targetCommentId, [...(m.get(l.targetCommentId) ?? []), l.uid])
@@ -138,7 +144,7 @@ export function Comments({ item }: { item: MediaDoc }) {
         toast('Sent privately')
       } else {
         const id = await postComment(ref, t, item, writesCaption)
-        if (writesCaption) addCaption(item.id, id)
+        if (writesCaption) setCaption(item.id, id)
       }
       setText('')
       setMode('comment')
@@ -161,7 +167,11 @@ export function Comments({ item }: { item: MediaDoc }) {
         setText((t) => (t.startsWith(`@${username}`) ? t : `@${username} ${t}`))
         inputRef.current?.focus()
       }}
-      onDelete={() => deleteComment(ref, c.id).catch((e) => toast(errorMessage(e), 'error'))}
+      onDelete={() =>
+        (isCaption ? deleteCaption(ref, c.id).then(() => setCaption(item.id, null)) : deleteComment(ref, c.id)).catch((e) =>
+          toast(errorMessage(e), 'error'),
+        )
+      }
       onLike={(liked) =>
         (liked ? unlikeComment(ref, c.id) : likeComment(ref, c.id)).catch((e) => toast(errorMessage(e), 'error'))
       }

@@ -211,6 +211,19 @@ export function useComments(ref: MediaRef | null) {
   )
 }
 
+/** Comments plus whether they came from the local cache, which may miss newer ones. */
+export function useCommentsWithSource(ref: MediaRef | null) {
+  const base = ref ? feedbackBase(ref) : null
+  return useLiveQueryWithSource<CommentDoc>(
+    ref ? `comments-src:${base}:${ref.mediaId}` : null,
+    () => query(collection(db, `${base}/receivedComments`), where('targetMediaId', '==', ref!.mediaId)),
+    (snap) =>
+      snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }) as CommentDoc)
+        .sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0)),
+  )
+}
+
 export function useCommentLikes(ref: MediaRef | null) {
   const base = ref ? feedbackBase(ref) : null
   return useLiveQuery<{ id: string; uid: string; targetCommentId: string }>(
