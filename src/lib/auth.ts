@@ -1,10 +1,11 @@
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from 'firebase/auth'
 import { useEffect, useState } from 'react'
+import { version } from '../../package.json'
 import { auth, call } from './firebase'
 
 /** Sends a verification SMS. `phoneNumber` must be E.164, e.g. +61400000000. */
 export async function sendCode(phoneNumber: string) {
-  return call('sendCodeV2', { phoneNumber })
+  return call('sendCodeV2', { phoneNumber, platform: 'web', appVersion: version })
 }
 
 /** Verifies the SMS code and signs the browser into Firebase Auth. */
