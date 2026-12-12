@@ -1,7 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { create } from 'zustand'
 import {
   deleteCaption,
   deleteComment,
@@ -13,12 +12,13 @@ import {
   unlike,
   unlikeComment,
 } from '../data/api'
-import { useCommentLikes, useComments, useCommentsWithSource, useMediaLikes, useMyLike, useUid, useUser } from '../data/hooks'
+import { useCommentLikes, useCommentsWithSource, useMediaLikes, useMyLike, useUid, useUser } from '../data/hooks'
 import type { CommentDoc, MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
 import { toast, useUI } from '../lib/ui'
 import { shortAgo } from '../lib/weeks'
 import { Avatar } from './Avatar'
+import { rememberCaption, useCaption, useCaptionId } from './caption'
 import { Icon } from './Icon'
 import './comments.css'
 
@@ -73,28 +73,9 @@ export function LikeButton({ state }: { state: ReturnType<typeof useLikeToggle> 
   )
 }
 
-/**
- * Captions written this session, by media id. The viewer holds a snapshot of the
- * media doc, so its captionCommentId doesn't update when the owner adds one.
- */
-const usePostedCaptions = create<{
-  /** The caption comment id, or null once the caption was deleted. */
-  ids: Record<string, string | null>
-  set: (mediaId: string, commentId: string | null) => void
-}>()((set) => ({ ids: {}, set: (mediaId, commentId) => set((s) => ({ ids: { ...s.ids, [mediaId]: commentId } })) }))
-
-/** The id of the comment that holds the post's caption, if it has one. */
-function useCaptionId(item: MediaDoc) {
-  const posted = usePostedCaptions((s) => s.ids[item.id])
-  return posted !== undefined ? posted : (item.captionCommentId ?? null)
-}
-
 /** The post's caption (stored as a comment referenced by captionCommentId). */
 export function Caption({ item }: { item: MediaDoc }) {
-  const ref = useMemo(() => mediaRefOf(item), [item])
-  const captionId = useCaptionId(item)
-  const { data } = useComments(captionId ? ref : null)
-  const caption = data?.find((c) => c.id === captionId)
+  const { caption } = useCaption(item)
   if (!caption) return null
   return <p className="viewer-caption">{caption.text}</p>
 }
@@ -114,7 +95,6 @@ export function Comments({ item }: { item: MediaDoc }) {
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const close = useUI((s) => s.closeViewer)
   const captionId = useCaptionId(item)
-  const setCaption = usePostedCaptions((s) => s.set)
 
   const caption = comments?.find((c) => c.id === captionId)
   const visible = (comments ?? []).filter((c) => c.id !== captionId)
@@ -144,7 +124,7 @@ export function Comments({ item }: { item: MediaDoc }) {
         toast('Sent privately')
       } else {
         const id = await postComment(ref, t, item, writesCaption)
-        if (writesCaption) setCaption(item.id, id)
+        if (writesCaption) rememberCaption(item.id, id)
       }
       setText('')
       setMode('comment')
@@ -168,7 +148,7 @@ export function Comments({ item }: { item: MediaDoc }) {
         inputRef.current?.focus()
       }}
       onDelete={() =>
-        (isCaption ? deleteCaption(ref, c.id).then(() => setCaption(item.id, null)) : deleteComment(ref, c.id)).catch((e) =>
+        (isCaption ? deleteCaption(ref, c.id).then(() => rememberCaption(item.id, null)) : deleteComment(ref, c.id)).catch((e) =>
           toast(errorMessage(e), 'error'),
         )
       }
