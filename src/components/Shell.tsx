@@ -9,6 +9,9 @@ import './shell.css'
 
 type NavItem = { to: string; label: string; icon: IconName; activeIcon?: IconName; badge?: number; end?: boolean }
 
+const PAGE_SCALE_FROM = 0.96
+const PAGE_TRANSITION = { duration: 0.22, ease: [0.2, 0, 0, 1] } as const
+
 export function Shell({ children, badges }: { children: ReactNode; badges?: Partial<Record<string, number>> }) {
   const location = useLocation()
   const { data: me } = useMe()
@@ -63,12 +66,13 @@ export function Shell({ children, badges }: { children: ReactNode; badges?: Part
 
       <main className="main">
         {/* An exiting copy of Routes would also mount the incoming screen. */}
+        {/* Like the app, a new screen scales up into place. */}
         <motion.div
           key={section}
           className="page"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.14 }}
+          initial={{ opacity: 0, scale: PAGE_SCALE_FROM }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={PAGE_TRANSITION}
         >
           {children}
         </motion.div>

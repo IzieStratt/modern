@@ -32,14 +32,7 @@ export function Inbox({ activeId, onCompose }: { activeId?: string; onCompose: (
   return (
     <div className="msg-inbox">
       <header className="msg-inbox-head">
-        <motion.h1
-          className="display msg-inbox-title"
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        >
-          Messages
-        </motion.h1>
+        <h1 className="display msg-inbox-title">Messages</h1>
         <button className="icon-btn msg-compose-btn" onClick={onCompose} aria-label="New message" title="New message">
           <Icon name="pencil" size={21} />
         </button>

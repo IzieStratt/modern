@@ -98,19 +98,12 @@ export function Profile() {
     <div className="page-wrap profile">
       <header className="prof-head">
         <div className="prof-names">
-          <motion.h1
-            className="display prof-username"
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          >
+          <h1 className="display prof-username">
             {user?.username ?? <span className="skel" style={{ display: 'inline-block', width: 220, height: 50, borderRadius: 10 }} />}
-          </motion.h1>
+          </h1>
           {user?.fullName && <p className="prof-fullname">{user.fullName}</p>}
         </div>
-        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }}>
-          <Avatar user={user} size={96} />
-        </motion.div>
+        <Avatar user={user} size={96} />
       </header>
 
       <ul className="prof-stats">
