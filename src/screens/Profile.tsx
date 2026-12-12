@@ -196,7 +196,6 @@ export function Profile() {
               weekId={w}
               index={i}
               isMe={isMe}
-              onRecap={openRecap}
               onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
             />
           ))}
@@ -232,16 +231,40 @@ export function Profile() {
 
 function MutualLine({ uid }: { uid: string }) {
   const { data } = useMutualFriends(uid)
+  const [open, setOpen] = useState(false)
   if (!data?.length) return null
+  const label = `${data.length} mutual ${data.length === 1 ? 'friend' : 'friends'}`
   return (
-    <li className="prof-mutual">
-      <span className="prof-mutual-stack">
-        {data.slice(0, 3).map((m) => (
-          <MiniAvatar key={m} uid={m} />
-        ))}
-      </span>
-      {data.length} mutual {data.length === 1 ? 'friend' : 'friends'}
+    <li>
+      <button className="prof-mutual" onClick={() => setOpen(true)} aria-haspopup="dialog">
+        <span className="prof-mutual-stack">
+          {data.slice(0, 3).map((m) => (
+            <MiniAvatar key={m} uid={m} />
+          ))}
+        </span>
+        {label}
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={label} width={420}>
+        <div className="row-list">
+          {data.map((m) => (
+            <MutualRow key={m} uid={m} onPick={() => setOpen(false)} />
+          ))}
+        </div>
+      </Sheet>
     </li>
+  )
+}
+
+function MutualRow({ uid, onPick }: { uid: string; onPick: () => void }) {
+  const { data } = useUser(uid)
+  return (
+    <Link to={`/u/${uid}`} className="row" onClick={onPick}>
+      <Avatar user={data} size={44} />
+      <span className="row-text">
+        <b>{data?.username ?? '…'}</b>
+        <small>{data?.fullName}</small>
+      </span>
+    </Link>
   )
 }
 
@@ -255,14 +278,12 @@ function WeekSection({
   weekId,
   index,
   isMe,
-  onRecap,
   onAdd,
 }: {
   uid: string
   weekId: string
   index: number
   isMe: boolean
-  onRecap: (week: string) => void
   onAdd?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -275,8 +296,6 @@ function WeekSection({
   }, [visible])
   const { data: items, error } = useWeekMedia(visible ? uid : null, weekId)
   const openViewer = useUI((s) => s.openViewer)
-  const navigate = useNavigate()
-  const [menu, setMenu] = useState(false)
   const locked = error && 'code' in error && error.code === 'permission-denied'
 
   if (visible && items && items.length === 0 && !onAdd && !error) return null
@@ -286,9 +305,6 @@ function WeekSection({
       <div className="prof-week-head">
         <b>Week {weekNumber(weekId)}</b>
         <span className="muted">{weekRangeLabel(weekId)}</span>
-        <button className="icon-btn sm prof-week-more" onClick={() => setMenu(true)} aria-label="Week options">
-          <Icon name="more" size={20} />
-        </button>
       </div>
       <div className="prof-week-strip">
         {error ? (
@@ -314,28 +330,6 @@ function WeekSection({
           />
         )}
       </div>
-      <Sheet open={menu} onClose={() => setMenu(false)} title={`Week ${weekNumber(weekId)}`} width={380}>
-        <ActionList
-          actions={[
-            {
-              label: 'Play this week',
-              icon: 'play',
-              hidden: !items?.length,
-              onClick: () => {
-                setMenu(false)
-                openViewer({ items: items!, index: 0, context: `Week ${weekNumber(weekId)}` })
-              },
-            },
-            {
-              label: "See friends' posts this week",
-              icon: 'friends',
-              onClick: () => navigate(weekId === currentWeekId() ? '/' : `/?week=${weekId}`),
-            },
-            { label: 'Add photos', icon: 'plus', hidden: !onAdd, onClick: () => (setMenu(false), onAdd?.()) },
-            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), onRecap(weekId)) },
-          ]}
-        />
-      </Sheet>
     </section>
   )
 }
