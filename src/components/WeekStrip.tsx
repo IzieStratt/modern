@@ -39,6 +39,7 @@ export function WeekStrip({
               key={it.id}
               aria-label={`Open ${it.isVideo ? 'video' : 'photo'} ${i + 1}${it.label ? `, ${it.label}` : ''}`}
               className="strip-tile"
+              data-media-id={it.url ? it.id : undefined}
               onClick={() => onOpen?.(i)}
             >
               {it.note && !it.url ? (
@@ -64,8 +65,7 @@ export function WeekStrip({
               className="strip-tile strip-add"
               onClick={onAdd}
               aria-label="Add photos"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.95 }}
+              whileTap={{ scale: 0.97 }}
             >
               <Icon name="plus" size={30} stroke={2} />
             </motion.button>

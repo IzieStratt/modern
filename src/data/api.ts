@@ -311,6 +311,24 @@ export async function postComment(r: MediaRef, text: string, media?: Partial<Med
 export const deleteComment = (r: MediaRef, commentId: string) =>
   deleteDoc(doc(db, `${feedbackBase(r)}/receivedComments/${commentId}`))
 
+/** Deletes the caption comment and clears the post's pointer to it, so no client is left with a dangling id. */
+export async function deleteCaption(r: MediaRef, commentId: string) {
+  const batch = writeBatch(db)
+  batch.delete(doc(db, `${feedbackBase(r)}/receivedComments/${commentId}`))
+  batch.update(doc(db, mediaDocPath(r)), { captionCommentId: deleteField() })
+  await batch.commit()
+}
+
+/**
+ * Sets the post's caption. Like the app, an edit rewrites the caption comment in place
+ * (keeping its likes); a post without one gets a new caption comment.
+ */
+export async function saveCaption(r: MediaRef, text: string, media: Partial<MediaDoc> | null, captionId: string | null) {
+  if (!captionId) return postComment(r, text, media, true)
+  await setDoc(doc(db, `${feedbackBase(r)}/receivedComments/${captionId}`), { text }, { merge: true })
+  return captionId
+}
+
 export async function likeComment(r: MediaRef, commentId: string) {
   const uid = myUid()
   await setDoc(doc(db, `${feedbackBase(r)}/commentLikes/${commentId}_${uid}`), {

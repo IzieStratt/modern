@@ -45,38 +45,39 @@
   text-rendering: optimizeLegibility;
 }
 
+/* Dark mode follows the app's #1c1c1e background and iOS-style greys. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
-    --bg: #000000;
-    --bg-elev: #121212;
+    --bg: #1c1c1e;
+    --bg-elev: #242426;
     --ink: #ffffff;
     --ink-2: #e8e8e8;
-    --muted: #8a8a8a;
-    --muted-2: #5c5c5c;
-    --fill: #1c1c1e;
-    --fill-2: #2a2a2c;
-    --hair: #242424;
+    --muted: #a4a4a5;
+    --muted-2: #636366;
+    --fill: #2c2c2e;
+    --fill-2: #3a3a3c;
+    --hair: #38383a;
     --scrim: rgba(0, 0, 0, 0.66);
-    --skel-a: #161616;
-    --skel-b: #222222;
+    --skel-a: #262628;
+    --skel-b: #313133;
     --sel-bg: #fff;
     --sel-ink: #000;
     color-scheme: dark;
   }
 }
 :root[data-theme='dark'] {
-  --bg: #000000;
-  --bg-elev: #121212;
+  --bg: #1c1c1e;
+  --bg-elev: #242426;
   --ink: #ffffff;
   --ink-2: #e8e8e8;
-  --muted: #8a8a8a;
-  --muted-2: #5c5c5c;
-  --fill: #1c1c1e;
-  --fill-2: #2a2a2c;
-  --hair: #242424;
+  --muted: #a4a4a5;
+  --muted-2: #636366;
+  --fill: #2c2c2e;
+  --fill-2: #3a3a3c;
+  --hair: #38383a;
   --scrim: rgba(0, 0, 0, 0.66);
-  --skel-a: #161616;
-  --skel-b: #222222;
+  --skel-a: #262628;
+  --skel-b: #313133;
   --sel-bg: #fff;
   --sel-ink: #000;
   color-scheme: dark;

@@ -32,6 +32,16 @@
   align-items: center;
   gap: 10px;
 }
+.prof-mutual {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.prof-mutual:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .prof-mutual-stack {
   display: flex;
 }
@@ -84,10 +94,6 @@
   gap: 10px;
   margin-bottom: 12px;
   font-size: 17px;
-}
-.prof-week-more {
-  margin-left: auto;
-  align-self: center;
 }
 .prof-week-strip {
   margin: 0 calc(var(--gutter) * -1);

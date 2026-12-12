@@ -1,4 +1,6 @@
 .strip-wrap {
+  /* the app rounds the strip's outer corners by 18dp */
+  --strip-r: 18px;
   --tile-w: 108px;
   --tile-h: 144px;
   position: relative;
@@ -31,14 +33,14 @@
   scroll-snap-align: start;
   user-select: none;
 }
-/* the strip reads as one continuous film strip: only its ends are rounded */
+/* the strip reads as one continuous film strip, "+" tile included: only its ends are rounded */
 .strip-tile:first-child {
-  border-top-left-radius: var(--r-tile);
-  border-bottom-left-radius: var(--r-tile);
+  border-top-left-radius: var(--strip-r);
+  border-bottom-left-radius: var(--strip-r);
 }
 .strip-tile:last-child {
-  border-top-right-radius: var(--r-tile);
-  border-bottom-right-radius: var(--r-tile);
+  border-top-right-radius: var(--strip-r);
+  border-bottom-right-radius: var(--strip-r);
 }
 .strip-tile > .thumb {
   transition: opacity 0.18s ease, transform 0.25s var(--ease-out);
@@ -64,14 +66,10 @@
   display: grid;
   place-items: center;
   color: var(--ink);
-  border-radius: var(--r-tile);
   transition: background 0.15s;
 }
 .strip-add:hover {
   background: var(--fill-2);
-}
-.strip-tile:not(:first-child).strip-add {
-  margin-left: 4px;
 }
 .strip-lock,
 .strip-video {
@@ -108,7 +106,7 @@
   display: grid;
   place-items: center;
   padding: 0 24px;
-  border-radius: var(--r-tile);
+  border-radius: var(--strip-r);
   background: var(--fill);
   color: var(--muted);
   font-size: 14px;

@@ -1,13 +1,19 @@
 .rewind {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 30;
-  background: #070707;
   color: #fff;
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
   user-select: none;
+}
+.rw-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #070707;
+  pointer-events: none;
 }
 .rw-bg {
   position: absolute;
@@ -197,12 +203,16 @@
   .rw-nav {
     display: none;
   }
+  /* the tab bar now sits over Rewind's bottom edge, so keep the dial and photo clear of it */
   .rw-photo {
-    max-height: calc(100vh - 300px);
+    max-height: calc(100vh - 360px - env(safe-area-inset-bottom));
+  }
+  .rw-foot {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }
   .rw-back {
     top: auto;
-    bottom: 170px;
+    bottom: calc(210px + env(safe-area-inset-bottom));
     right: 50%;
     translate: 50% 0;
   }

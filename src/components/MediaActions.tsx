@@ -1,11 +1,13 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import {
   createShareLink,
+  deleteCaption,
   deleteMedia,
   getDirectThread,
   mediaRefOf,
   reportMedia,
+  saveCaption,
   sendMessage,
   setMediaLocation,
   tagUser,
@@ -15,10 +17,11 @@ import { useUid } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
 import { toast, useUI } from '../lib/ui'
+import { rememberCaption, useCaption } from './caption'
 import { FriendPicker } from './FriendPicker'
 import { ActionList, Sheet } from './Sheet'
 
-type Mode = 'menu' | 'tag' | 'location' | 'send' | 'report' | 'delete'
+type Mode = 'menu' | 'caption' | 'tag' | 'location' | 'send' | 'report' | 'delete'
 
 export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: boolean; onClose: () => void }) {
   const uid = useUid()
@@ -27,6 +30,18 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
   const [mode, setMode] = useState<Mode>('menu')
   const [tags, setTags] = useState<string[]>([])
   const [location, setLocation] = useState('')
+  const [captionText, setCaptionText] = useState('')
+  const { id: captionId, caption, ready: captionReady } = useCaption(item, open && mine)
+  // The caption may load after the editor opens: fill it in once, when it does.
+  const [seeded, setSeeded] = useState(false)
+  if (mode === 'caption' && captionReady && !seeded) {
+    setSeeded(true)
+    setCaptionText(caption?.text ?? '')
+  }
+  const captionField = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (mode === 'caption' && captionReady) captionField.current?.focus()
+  }, [mode, captionReady])
   const [sendTo, setSendTo] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const closeViewer = useUI((s) => s.closeViewer)
@@ -67,7 +82,11 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
     })
 
   const title =
-    mode === 'tag'
+    mode === 'caption'
+      ? captionId
+        ? 'Edit caption'
+        : 'Add a caption'
+      : mode === 'tag'
       ? 'Tag friends'
       : mode === 'location'
         ? 'Location'
@@ -87,7 +106,24 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
       title={title}
       width={mode === 'menu' ? 400 : 460}
       footer={
-        mode === 'tag' ? (
+        mode === 'caption' ? (
+          <button
+            className="pill solid block lg"
+            disabled={busy || !captionReady || (!captionText.trim() && !caption)}
+            onClick={() =>
+              run(async () => {
+                const t = captionText.trim()
+                if (t === (caption?.text ?? '')) return
+                if (!t) {
+                  await deleteCaption(ref, captionId!)
+                  rememberCaption(item.id, null)
+                } else rememberCaption(item.id, await saveCaption(ref, t, item, caption ? captionId : null))
+              }, 'Caption saved')
+            }
+          >
+            Save
+          </button>
+        ) : mode === 'tag' ? (
           <button
             className="pill solid block lg"
             disabled={busy}
@@ -138,6 +174,16 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
         <ActionList
           actions={[
             {
+              label: captionId ? 'Edit caption' : 'Add a caption',
+              icon: 'pencil',
+              hidden: !mine,
+              onClick: () => {
+                setSeeded(false)
+                setCaptionText('')
+                setMode('caption')
+              },
+            },
+            {
               label: 'Tag friends',
               icon: 'tag',
               hidden: !mine,
@@ -161,6 +207,17 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
             { label: 'Report', icon: 'eye-off', hidden: mine, danger: true, onClick: () => setMode('report') },
             { label: 'Delete', icon: 'trash', hidden: !mine, danger: true, onClick: () => setMode('delete') },
           ]}
+        />
+      )}
+      {mode === 'caption' && (
+        <textarea
+          ref={captionField}
+          className="field"
+          rows={3}
+          disabled={!captionReady}
+          placeholder={captionReady ? 'Add a caption…' : 'Loading caption…'}
+          value={captionText}
+          onChange={(e) => setCaptionText(e.target.value)}
         />
       )}
       {mode === 'tag' && <FriendPicker selected={tags} onChange={setTags} />}

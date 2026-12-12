@@ -323,7 +323,7 @@ function PostCard({ m, title }: { m: MessageDoc; title: string }) {
       onClick={() => openViewer({ items: [media], index: 0 })}
       aria-label={`Open post by ${displayName(owner)}`}
     >
-      <span className="msg-post-img" style={box}>
+      <span className="msg-post-img" style={box} data-media-id={media.id}>
         <Thumb src={media.fullSizeURL} />
         {media.videoURL && (
           <span className="msg-post-play">

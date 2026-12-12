@@ -2,7 +2,6 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: #000;
   color: #fff;
   display: flex;
   --ink: #fff;
@@ -13,6 +12,23 @@
   --hair: #262626;
   --muted: #9a9a9a;
   color-scheme: dark;
+}
+.viewer-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  pointer-events: none;
+}
+/* Everything but the photo fades in and out while it flies to and from its thumbnail. */
+.viewer-fade {
+  transition: opacity 0.26s ease;
+}
+.viewer.is-hidden .viewer-fade,
+.viewer.is-hidden .viewer-nav {
+  opacity: 0;
+}
+.viewer-panel-slot {
+  display: flex;
 }
 .viewer-bg {
   position: absolute;

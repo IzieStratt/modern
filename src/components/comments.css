@@ -28,6 +28,12 @@
   margin-bottom: 16px;
   overflow: hidden;
 }
+.comment.caption {
+  padding: 10px 10px 10px 12px;
+  margin: 0 -4px 18px -12px;
+  border-radius: 14px;
+  background: var(--fill);
+}
 .comment-body {
   flex: 1;
   min-width: 0;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isUnseen, nextSeenPoint, photoTime, seenTime } from '../src/data/seen.ts'
+import { firstUnseenIndex, isUnseen, nextSeenPoint, photoTime, seenTime } from '../src/data/seen.ts'
 
 test('weekly photos are compared by when they were taken, not uploaded', () => {
   const photo = { createdAt: 100, uploadedAt: 500 }
@@ -40,4 +40,13 @@ test('showing a photo advances the seen point only forward', () => {
   // A point stored by another device further ahead wins over this session's.
   assert.equal(nextSeenPoint(photos[2], 20, 35), null)
   assert.equal(nextSeenPoint(photos[2], 20, 25), 30)
+})
+
+test('the first unseen photo is found after the seen point, or -1 when all are seen', () => {
+  const items = [{ createdAt: 10 }, { createdAt: 20 }, { createdAt: 30 }]
+  assert.equal(firstUnseenIndex(items, 0), 0)
+  assert.equal(firstUnseenIndex(items, 15), 1)
+  assert.equal(firstUnseenIndex(items, 20), 2)
+  assert.equal(firstUnseenIndex(items, 30), -1)
+  assert.equal(firstUnseenIndex([], 0), -1)
 })
