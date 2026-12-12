@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useMotionValue, useTransform, type MotionValue, type PanInfo } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
 import { Icon } from '../components/Icon'
 import { loadWeeks, useProfileWeeks, useUid } from '../data/hooks'
@@ -152,10 +153,16 @@ export function Rewind() {
 
   return (
     <div className="rewind">
-      <AnimatePresence>
-        {cur && <motion.div key={cur.id} className="rw-bg" style={{ backgroundImage: `url(${cur.fullSizeURL})` }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.8 }} />}
-      </AnimatePresence>
-      <div className="rw-vignette" />
+      {/* The blurred photo fills the whole window, under the sidebar as well as the page. */}
+      {createPortal(
+        <div className="rw-backdrop">
+          <AnimatePresence>
+            {cur && <motion.div key={cur.id} className="rw-bg" style={{ backgroundImage: `url(${cur.fullSizeURL})` }} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.8 }} />}
+          </AnimatePresence>
+          <div className="rw-vignette" />
+        </div>,
+        document.body,
+      )}
 
       <header className="rw-head">
         <button className="icon-btn glass" onClick={() => navigate('/')} aria-label="Close rewind">

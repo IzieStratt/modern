@@ -1,13 +1,19 @@
 .rewind {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 30;
-  background: #070707;
   color: #fff;
   display: grid;
   grid-template-rows: auto 1fr auto;
   overflow: hidden;
   user-select: none;
+}
+.rw-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  background: #070707;
+  pointer-events: none;
 }
 .rw-bg {
   position: absolute;
