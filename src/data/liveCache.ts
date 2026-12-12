@@ -74,7 +74,7 @@ export function retryFailed() {
       continue
     }
     entry.stop()
-    entry.state = LOADING
+    entry.state = { ...entry.state, error: null, loading: true }
     entry.start()
     entry.listeners.forEach((notify) => notify())
   }

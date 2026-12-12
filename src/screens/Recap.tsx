@@ -29,7 +29,7 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2
 export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onClose: () => void; initialWeek?: string }) {
   return (
     <Sheet open={open} onClose={onClose} title="Recap" width={980} dark>
-      <RecapContent initialWeek={initialWeek} />
+      <RecapContent key={initialWeek} initialWeek={initialWeek} />
     </Sheet>
   )
 }
@@ -105,7 +105,10 @@ function RecapContent({ initialWeek }: { initialWeek?: string }) {
     const canvas = canvasRef.current
     const urls = (template === 'polaroid' ? chosen.slice(0, 1) : chosen).map((item) => item.fullSizeURL)
     cache.retain(urls)
-    if (!canvas || !urls.length) return
+    if (!canvas || !urls.length) {
+      setRendering(false)
+      return
+    }
     let cancelled = false
     setRendering(true)
     setRenderError(null)

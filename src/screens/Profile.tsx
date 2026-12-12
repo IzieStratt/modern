@@ -70,10 +70,12 @@ export function Profile() {
   const weeksQ = useProfileWeeks(canSee ? uid : null)
   const [share, setShare] = useState(false)
   const [keys, setKeys] = useState(false)
-  const [recapWeek, setRecapWeek] = useState<string | null>(null)
+  // Keep the week while the sheet animates closed so its content isn't remounted.
+  const [recap, setRecap] = useState<{ week: string; open: boolean }>({ week: currentWeekId(), open: false })
+  const openRecap = useCallback((week: string) => setRecap({ week, open: true }), [])
   const [menu, setMenu] = useState(false)
   useParamFlag('keys', useCallback(() => setKeys(true), []))
-  useParamFlag('recap', useCallback(() => setRecapWeek(currentWeekId()), []))
+  useParamFlag('recap', useCallback(() => openRecap(currentWeekId()), [openRecap]))
   const navigate = useNavigate()
   const openComposer = useUI((s) => s.openComposer)
   const thisWeek = currentWeekId()
@@ -134,7 +136,7 @@ export function Profile() {
       <div className="prof-actions">
         {isMe ? (
           <>
-            <button className="pill" onClick={() => setRecapWeek(thisWeek)}>
+            <button className="pill" onClick={() => openRecap(thisWeek)}>
               Recaps
             </button>
             <button className="pill" onClick={() => setShare(true)}>
@@ -194,7 +196,7 @@ export function Profile() {
               weekId={w}
               index={i}
               isMe={isMe}
-              onRecap={setRecapWeek}
+              onRecap={openRecap}
               onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
             />
           ))}
@@ -222,7 +224,7 @@ export function Profile() {
 
       <ShareProfileSheet open={share} onClose={() => setShare(false)} user={user} />
       {isMe && <KeysSheet open={keys} onClose={() => setKeys(false)} />}
-      {isMe && <RecapSheet open={!!recapWeek} onClose={() => setRecapWeek(null)} initialWeek={recapWeek ?? undefined} />}
+      {isMe && <RecapSheet open={recap.open} onClose={() => setRecap((r) => ({ ...r, open: false }))} initialWeek={recap.week} />}
       {!isMe && <ProfileMenu open={menu} onClose={() => setMenu(false)} uid={uid} friend={friend} user={user} />}
     </div>
   )

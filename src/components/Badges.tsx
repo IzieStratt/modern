@@ -21,8 +21,7 @@ export function useBadges() {
   const activity = useActivity(50)
   const me = useUid()
   const seenKey = `modern:activitySeenAt:${me}`
-  // Fall back to the old unscoped key so upgrading doesn't re-badge everything.
-  const [seenAt, setSeenAt] = useState(() => readSeen(seenKey) || readSeen('modern:activitySeenAt'))
+  const [seenAt, setSeenAt] = useState(() => readSeen(seenKey))
   const onActivity = location.pathname.startsWith('/activity')
   const newest = secs(activity.data?.[0]?.createdAt)
 
