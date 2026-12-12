@@ -162,9 +162,10 @@ export const hideSuggestion = (uid: string) =>
 
 // ───────────────────────── Seen state ─────────────────────────
 
-export const markWeekSeen = (weekId: string, ownerUid: string) => {
+/** Record that photos taken up to `at` (seconds) in `ownerUid`'s week have been seen. */
+export const markWeekSeen = (weekId: string, ownerUid: string, at: number) => {
   const me = myUid()
-  return setDoc(doc(db, `users/${me}/seenState/default`), { [`seen_${weekId}_${me}_${ownerUid}`]: nowSec() }, { merge: true })
+  return setDoc(doc(db, `users/${me}/seenState/default`), { [`seen_${weekId}_${me}_${ownerUid}`]: at }, { merge: true })
 }
 
 export const markJournalSeen = (journalId: string) =>

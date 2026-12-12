@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon'
 import { Thumb } from '../components/Thumb'
 import { WeekStrip, type StripItem } from '../components/WeekStrip'
 import { markWeekSeen } from '../data/api'
+import { isUnseen, photoTime, seenTime } from '../data/seen'
 import {
   seenKey,
   useFeed,
@@ -55,8 +56,8 @@ export function Home() {
   const entries = useMemo(() => {
     const list = Object.values(feed).filter((e) => e.items.length > 0 || e.locked)
     const unseenCount = (e: FeedEntry) => {
-      const t = uid ? (seen?.[seenKey(weekId, uid, e.uid)] ?? 0) : 0
-      return e.items.filter((m) => (m.uploadedAt ?? 0) > t).length
+      const t = uid ? seenTime(seen?.[seenKey(weekId, uid, e.uid)]) : 0
+      return e.items.filter((m) => isUnseen(m, t)).length
     }
     const latest = (e: FeedEntry) => Math.max(0, ...e.items.map((m) => m.uploadedAt ?? 0))
     return list
@@ -71,24 +72,33 @@ export function Home() {
   const feedLoading = friendsLoading || Object.values(feed).some((e) => e.loading)
   const lockedAny = entries.some((e) => e.locked)
 
-  const markedRef = useRef(new Set<string>())
+  // Seen points written this session, which the live seen doc may not reflect yet.
+  const markedRef = useRef(new Map<string, number>())
+  const seenRef = useRef(seen)
+  useEffect(() => {
+    seenRef.current = seen
+  }, [seen])
   const openFriend = useCallback(
     (i: number) => {
       const viewable = entries.filter((e) => !e.locked && e.items.length)
       const entry = viewable[i]
       if (!entry) return
-      const t = uid ? (seen?.[seenKey(weekId, uid, entry.uid)] ?? 0) : 0
-      const firstUnseen = entry.items.findIndex((m) => (m.uploadedAt ?? 0) > t)
+      const t = uid ? seenTime(seen?.[seenKey(weekId, uid, entry.uid)]) : 0
+      const firstUnseen = entry.items.findIndex((m) => isUnseen(m, t))
       openViewer({
         items: entry.items,
         index: firstUnseen > 0 ? firstUnseen : 0,
         context: `Week ${weekNumber(weekId)}`,
-        onShow: () => {
-          const latest = entry.items.reduce((m, x) => Math.max(m, Number(x.uploadedAt) || 0), 0)
-          const k = `${weekId}:${entry.uid}:${latest}`
-          if (markedRef.current.has(k)) return
-          markedRef.current.add(k)
-          markWeekSeen(weekId, entry.uid).catch(() => {})
+        // Like Android, advance the seen point photo by photo and never move it back.
+        onShow: (item) => {
+          if (!uid) return
+          const k = seenKey(weekId, uid, entry.uid)
+          const at = photoTime(item)
+          if (!isUnseen(item, Math.max(seenTime(seenRef.current?.[k]), markedRef.current.get(k) ?? 0))) return
+          markedRef.current.set(k, at)
+          markWeekSeen(weekId, entry.uid, at).catch(() => {
+            if (markedRef.current.get(k) === at) markedRef.current.delete(k)
+          })
         },
         onEnd: viewable[i + 1] ? () => openFriend(i + 1) : undefined,
       })
