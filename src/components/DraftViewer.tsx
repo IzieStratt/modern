@@ -60,7 +60,12 @@ export function DraftViewer({
   const setEditingLoc = (on: boolean) => setLocFor(on ? draft.key : null)
   const [loc, setLoc] = useState('')
   const [showComments, setShowComments] = useState(() => window.innerWidth > 1100)
-  const [editCaption, setEditCaption] = useState<number>(0)
+  // The menu's Edit caption, for the comment panel to pick up (it may not be mounted yet).
+  const [captionReq, setCaptionReq] = useState<{ key: string; n: number } | null>(null)
+  const reqSeq = useRef(0)
+  const captionRequest = captionReq?.key === draft.key ? captionReq.n : 0
+  // The place name the editor opened with; leaving it unchanged saves nothing.
+  const [locStart, setLocStart] = useState('')
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -93,13 +98,14 @@ export function DraftViewer({
     if (draft.locked) return
     keepLoc.current = false
     setLoc(draft.location)
+    setLocStart(draft.location)
     setEditingLoc(true)
   }
   const saveLocation = () => {
     if (keepLoc.current) return
     keepLoc.current = true
     setEditingLoc(false)
-    if (loc.trim() !== draft.location) onChange({ location: loc.trim(), locationEdited: true })
+    if (loc.trim() !== locStart.trim()) onChange({ location: loc.trim(), locationEdited: true })
   }
 
   const place = draft.location || (draft.locating ? 'Finding location…' : draft.locked ? '' : 'Add a location')
@@ -221,7 +227,10 @@ export function DraftViewer({
           <div className="viewer-actions">
             <button
               className={`icon-btn glass ${showComments ? 'on' : ''}`}
-              onClick={() => setShowComments((v) => !v)}
+              onClick={() => {
+                setShowComments((v) => !v)
+                setCaptionReq(null)
+              }}
               aria-label="Comments"
             >
               <Icon name="comment" size={23} />
@@ -241,11 +250,25 @@ export function DraftViewer({
           >
             <div className="viewer-panel-head">
               <b>Comments</b>
-              <button className="icon-btn sm" onClick={() => setShowComments(false)} aria-label="Hide comments">
+              <button
+                className="icon-btn sm"
+                onClick={() => {
+                  setShowComments(false)
+                  setCaptionReq(null)
+                }}
+                aria-label="Hide comments"
+              >
                 <Icon name="close" size={18} stroke={2} />
               </button>
             </div>
-            <DraftComments key={draft.key} draft={draft} me={me} onChange={onChange} editCaption={editCaption} />
+            <DraftComments
+              key={draft.key}
+              draft={draft}
+              me={me}
+              onChange={onChange}
+              editRequest={captionRequest}
+              onCaptionDone={() => setCaptionReq(null)}
+            />
           </motion.aside>
         )}
       </AnimatePresence>
@@ -258,7 +281,8 @@ export function DraftViewer({
               icon: 'location',
               onClick: () => {
                 setMenu(false)
-                startLocation()
+                // After the menu has handed focus back, or it would blur (and close) the editor.
+                requestAnimationFrame(startLocation)
               },
             },
             {
@@ -267,7 +291,8 @@ export function DraftViewer({
               onClick: () => {
                 setMenu(false)
                 setShowComments(true)
-                setEditCaption((n) => n + 1)
+                reqSeq.current += 1
+                setCaptionReq({ key: draft.key, n: reqSeq.current })
               },
             },
             {
@@ -292,13 +317,15 @@ function DraftComments({
   draft,
   me,
   onChange,
-  editCaption,
+  editRequest,
+  onCaptionDone,
 }: {
   draft: DraftPost
   me: UserDoc | null | undefined
   onChange: (patch: DraftPatch) => void
-  /** Bumped to start editing the caption. */
-  editCaption: number
+  /** Non-zero, and new, to start editing the caption. */
+  editRequest: number
+  onCaptionDone: () => void
 }) {
   const [text, setText] = useState('')
   const [captionMode, setCaptionMode] = useState(false)
@@ -311,10 +338,10 @@ function DraftComments({
     setCaptionMode(true)
     setText(draft.caption)
   }
-  // The menu's Edit caption asks by bumping `editCaption`.
-  const [askedEdit, setAskedEdit] = useState(editCaption)
-  if (askedEdit !== editCaption) {
-    setAskedEdit(editCaption)
+  // The menu's Edit caption asks with a new `editRequest`, possibly as this panel mounts.
+  const [askedEdit, setAskedEdit] = useState(0)
+  if (editRequest && askedEdit !== editRequest) {
+    setAskedEdit(editRequest)
     startCaptionEdit()
   }
   useEffect(() => {
@@ -332,6 +359,7 @@ function DraftComments({
       onChange({ comments: [...draft.comments, { key: `c${++seq}`, text: t }] })
     }
     setText('')
+    if (captionMode) onCaptionDone()
     setCaptionMode(false)
   }
 

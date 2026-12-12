@@ -63,11 +63,8 @@ export function atRest(media: HTMLElement) {
 
 /** Hides the thumbnail while the photo is flying to or from it; returns the undo. */
 export function hideWhileFlying(el: HTMLElement) {
-  const before = el.style.visibility
   el.style.visibility = 'hidden'
-  return () => {
-    el.style.visibility = before
-  }
+  return () => el.style.removeProperty('visibility')
 }
 
 export const ZOOM_EASE = [0.2, 0.9, 0.1, 1] as const

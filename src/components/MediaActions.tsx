@@ -31,7 +31,13 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
   const [tags, setTags] = useState<string[]>([])
   const [location, setLocation] = useState('')
   const [captionText, setCaptionText] = useState('')
-  const { id: captionId, caption } = useCaption(item, open && mine)
+  const { id: captionId, caption, ready: captionReady } = useCaption(item, open && mine)
+  // The caption may load after the editor opens: fill it in once, when it does.
+  const [seeded, setSeeded] = useState(false)
+  if (mode === 'caption' && captionReady && !seeded) {
+    setSeeded(true)
+    setCaptionText(caption?.text ?? '')
+  }
   const [sendTo, setSendTo] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const closeViewer = useUI((s) => s.closeViewer)
@@ -73,7 +79,7 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
 
   const title =
     mode === 'caption'
-      ? caption
+      ? captionId
         ? 'Edit caption'
         : 'Add a caption'
       : mode === 'tag'
@@ -99,7 +105,7 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
         mode === 'caption' ? (
           <button
             className="pill solid block lg"
-            disabled={busy || (!captionText.trim() && !caption)}
+            disabled={busy || !captionReady || (!captionText.trim() && !caption)}
             onClick={() =>
               run(async () => {
                 const t = captionText.trim()
@@ -164,11 +170,12 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
         <ActionList
           actions={[
             {
-              label: caption ? 'Edit caption' : 'Add a caption',
+              label: captionId ? 'Edit caption' : 'Add a caption',
               icon: 'pencil',
               hidden: !mine,
               onClick: () => {
-                setCaptionText(caption?.text ?? '')
+                setSeeded(false)
+                setCaptionText('')
                 setMode('caption')
               },
             },
@@ -203,7 +210,8 @@ export function MediaActions({ item, open, onClose }: { item: MediaDoc; open: bo
           className="field"
           autoFocus
           rows={3}
-          placeholder="Add a caption…"
+          disabled={!captionReady}
+          placeholder={captionReady ? 'Add a caption…' : 'Loading caption…'}
           value={captionText}
           onChange={(e) => setCaptionText(e.target.value)}
         />

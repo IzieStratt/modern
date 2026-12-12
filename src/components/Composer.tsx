@@ -93,6 +93,8 @@ export function Composer() {
   const input = useRef<HTMLInputElement>(null)
   // Read by the paste and drop handlers, which outlive a render.
   const busyRef = useRef(false)
+  // How many photos are picked, for the add handler (which outlives a render).
+  const countRef = useRef(0)
   useEffect(() => {
     busyRef.current = busy
   }, [busy])
@@ -141,8 +143,8 @@ export function Composer() {
       // Capture order, so the strip and the posted week read oldest to newest.
       return [...d, ...next.slice(0, room)].sort((a, b) => +a.capturedAt - +b.capturedAt)
     })
-    // Name the place each photo was taken, like the app does from its GPS.
-    for (const x of next) {
+    // Name the place each photo was taken, like the app does from its GPS (only photos that fit).
+    for (const x of next.slice(0, Math.max(0, MAX_FILES - countRef.current))) {
       if (x.latitude == null || x.longitude == null) continue
       void placeName(x.latitude, x.longitude).then((name) =>
         setDrafts((ds) =>
@@ -211,13 +213,18 @@ export function Composer() {
       let sent = d.sent ?? 0
       try {
         if (!media) {
+          // A place name still being looked up goes up with the photo, not after it.
+          let location = d.location
+          if (d.locating && !d.locationEdited && d.latitude != null && d.longitude != null) {
+            location = (await placeName(d.latitude, d.longitude)) ?? ''
+          }
           const img = await encode(d.file)
           const payload = {
             ...img,
             capturedAt: d.capturedAt,
             latitude: d.latitude,
             longitude: d.longitude,
-            locationName: d.location.trim() || undefined,
+            locationName: location.trim() || undefined,
           }
           media = albumId ? await uploadToJournal(albumId, payload) : await uploadToWeek(payload)
           patch(d.key, { media, mediaId: media.id })
@@ -243,6 +250,10 @@ export function Composer() {
       close()
     } else if (ok) toast(`${ok} posted, ${queue.length - ok} failed`, 'error')
   }
+
+  useEffect(() => {
+    countRef.current = drafts.length
+  }, [drafts.length])
 
   const pending = drafts.filter((d) => d.status !== 'done').length
   const failed = drafts.filter((d) => d.status === 'error')

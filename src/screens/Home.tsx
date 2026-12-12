@@ -301,9 +301,10 @@ function WeekPage({
     if (!el) return
     const touch = () => (rowTouched.current = true)
     const opts = { passive: true }
-    for (const t of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) el.addEventListener(t, touch, opts)
+    const events = ['pointerdown', 'wheel', 'touchstart', 'keydown', 'focusin'] as const
+    for (const t of events) el.addEventListener(t, touch, opts)
     return () => {
-      for (const t of ['pointerdown', 'wheel', 'touchstart', 'keydown'] as const) el.removeEventListener(t, touch)
+      for (const t of events) el.removeEventListener(t, touch)
     }
   }, [rowRef])
   const order = entries.map((e) => e.uid).join()

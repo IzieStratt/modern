@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import { mediaRefOf } from '../data/api'
-import { useComments } from '../data/hooks'
+import { useCommentsWithSource } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 
 /**
@@ -23,11 +23,15 @@ export function useCaptionId(item: MediaDoc) {
 /** Records a caption written or removed here, so views of this post's snapshot pick it up. */
 export const rememberCaption = (mediaId: string, commentId: string | null) => usePostedCaptions.getState().set(mediaId, commentId)
 
-/** The post's caption comment, if it has one, and its id. */
+/**
+ * The post's caption comment, if it has one, and its id. `ready` is false while the post
+ * names a caption that hasn't loaded yet (a cached answer may simply not have it).
+ */
 export function useCaption(item: MediaDoc, enabled = true) {
   const ref = useMemo(() => mediaRefOf(item), [item])
   const captionId = useCaptionId(item)
-  const { data } = useComments(enabled && captionId ? ref : null)
-  return { id: captionId, caption: data?.find((c) => c.id === captionId) }
+  const { data } = useCommentsWithSource(enabled && captionId ? ref : null)
+  const caption = data?.items.find((c) => c.id === captionId)
+  return { id: captionId, caption, ready: !captionId || !!caption || (!!data && !data.fromCache) }
 }
 

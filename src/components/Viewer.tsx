@@ -30,7 +30,18 @@ const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2
 
 export function Viewer() {
   const viewer = useUI((s) => s.viewer)
-  return createPortal(<AnimatePresence>{viewer && <ViewerInner key="viewer" viewer={viewer} />}</AnimatePresence>, document.body)
+  // Each opening gets its own instance, so reopening while the last one is still flying
+  // back into its thumbnail starts fresh instead of reviving the closing one.
+  const [opens, setOpens] = useState(0)
+  const [isOpen, setIsOpen] = useState(!!viewer)
+  if (!!viewer !== isOpen) {
+    setIsOpen(!!viewer)
+    if (viewer) setOpens((n) => n + 1)
+  }
+  return createPortal(
+    <AnimatePresence>{viewer && <ViewerInner key={`viewer-${opens}`} viewer={viewer} />}</AnimatePresence>,
+    document.body,
+  )
 }
 
 function ViewerInner({ viewer }: { viewer: ViewerState }) {
@@ -53,8 +64,13 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
   // What had focus when the viewer opened: the thumbnail clicked, usually.
   const [opener] = useState(() => document.activeElement)
   useEffect(() => {
-    root.current?.focus({ preventScroll: true })
-    return () => (opener as HTMLElement | null)?.focus?.({ preventScroll: true })
+    const el = root.current
+    el?.focus({ preventScroll: true })
+    return () => {
+      // A viewer opened since may hold focus now; leave it there.
+      const active = document.activeElement
+      if (!active || active === document.body || el?.contains(active)) (opener as HTMLElement | null)?.focus?.({ preventScroll: true })
+    }
   }, [opener])
 
   // Like the app, the photo grows out of its thumbnail and shrinks back into it on close.
@@ -71,6 +87,7 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
     const origin = reduceMotion ? null : findOrigin(viewer.items[viewer.index].id, opener)
     const fly = (from_ = origin) => {
       el.style.opacity = ''
+      atRest(el)
       if (!from_) {
         flight.current = animate(el, { opacity: [0, 1], scale: [0.94, 1] }, { duration: 0.24, ease: ZOOM_EASE })
         return
@@ -84,26 +101,38 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
       )
       flight.current.then(() => unhide.current())
     }
+    // Stop and undo the flight if this runs again (StrictMode does, in development).
+    const land = () => {
+      flight.current?.stop()
+      unhide.current()
+      unhide.current = () => {}
+    }
     // Wait for the photo's size (it's usually cached from the thumbnail), but not for long.
-    if (!(el instanceof HTMLImageElement) || (el.complete && el.naturalWidth)) {
+    const sized = el instanceof HTMLVideoElement ? el.readyState >= 1 : el instanceof HTMLImageElement ? el.complete && !!el.naturalWidth : true
+    const ready = el instanceof HTMLVideoElement ? 'loadedmetadata' : 'load'
+    if (sized) {
       fly()
-      return () => cancelAnimationFrame(raf)
+      return () => {
+        cancelAnimationFrame(raf)
+        land()
+      }
     }
     el.style.opacity = '0'
     // Not loaded in time: fade it in where it is instead.
     const timer = window.setTimeout(() => {
-      el.removeEventListener('load', onLoad)
+      el.removeEventListener(ready, onLoad)
       fly(null)
     }, 400)
     const onLoad = () => {
       clearTimeout(timer)
       fly()
     }
-    el.addEventListener('load', onLoad, { once: true })
+    el.addEventListener(ready, onLoad, { once: true })
     return () => {
       cancelAnimationFrame(raf)
       clearTimeout(timer)
-      el.removeEventListener('load', onLoad)
+      el.removeEventListener(ready, onLoad)
+      land()
     }
     // Runs once, for the photo the viewer opened on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -192,7 +221,8 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
       unhide.current()
       safeToRemove?.()
     }
-    if (el && origin && (!(el instanceof HTMLImageElement) || el.naturalWidth)) {
+    const sized = el instanceof HTMLVideoElement ? !!el.videoWidth : el instanceof HTMLImageElement ? !!el.naturalWidth : true
+    if (el && origin && sized) {
       atRest(el)
       const to = coverOrigin(el, origin)
       unhide.current = hideWhileFlying(origin)
