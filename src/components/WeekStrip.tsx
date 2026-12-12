@@ -64,8 +64,7 @@ export function WeekStrip({
               className="strip-tile strip-add"
               onClick={onAdd}
               aria-label="Add photos"
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.95 }}
+              whileTap={{ scale: 0.97 }}
             >
               <Icon name="plus" size={30} stroke={2} />
             </motion.button>
