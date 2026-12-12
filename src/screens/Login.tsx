@@ -1,4 +1,3 @@
-import { LoaderCircle } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Ambient } from '../components/Ambient'
@@ -207,7 +206,7 @@ function ErrorLine({ error }: { error: string | null }) {
 }
 
 export function Spinner({ size = 20 }: { size?: number }) {
-  return <LoaderCircle className="spinner" size={size} strokeWidth={2.5} aria-label="Loading" />
+  return <Icon name="spinner" className="spinner" size={size} stroke={2.5} role="img" aria-hidden={false} aria-label="Loading" />
 }
 
 function CodeInput({
