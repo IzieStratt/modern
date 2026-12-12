@@ -24,3 +24,20 @@ export function threadUnread(messages: MessageDoc[], limit: number, me: string, 
   }
   return messages.length === limit ? 'more' : false
 }
+
+export const initialThreadWindow = { limit: 1, last: null as MessageDoc | null, unread: false }
+
+/** Keep the preview and previous dot while a wider query replaces the current one. */
+export function threadWindow(
+  previous: typeof initialThreadWindow,
+  messages: MessageDoc[] | undefined,
+  me: string,
+  cutoff: number,
+) {
+  if (!messages) return previous
+  const last = messages.at(-1) ?? null
+  const unread = threadUnread(messages, previous.limit, me, cutoff)
+  if (unread === 'more') return { limit: Math.max(8, previous.limit * 2), last, unread: previous.unread }
+  if (last === previous.last && unread === previous.unread) return previous
+  return { limit: previous.limit, last, unread }
+}

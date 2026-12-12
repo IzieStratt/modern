@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { threadUnread } from '../src/data/messages.ts'
+import { initialThreadWindow, threadUnread, threadWindow } from '../src/data/messages.ts'
 
 const incoming = { type: 'text', senderId: 'friend', createdAt: 10 }
 const friendship = { type: 'became_friends', createdAt: 20 }
@@ -30,4 +30,16 @@ test('look back through full windows only until reaching the read or deletion cu
   assert.equal(threadUnread(events, 8, 'me', 0), 'more')
   assert.equal(threadUnread([incoming, ...events], 16, 'me', 0), true)
   assert.equal(threadUnread(events, 8, 'me', 20), false)
+})
+
+test('widening a live query preserves the preview and unread dot until it resolves', () => {
+  const first = threadWindow(initialThreadWindow, [incoming], 'me', 0)
+  const wider = threadWindow(first, [friendship], 'me', 0)
+  assert.deepEqual(wider, { limit: 8, last: friendship, unread: true })
+  assert.equal(threadWindow(wider, undefined, 'me', 0), wider)
+  const events = Array(8).fill(friendship)
+  const doubled = threadWindow(wider, events, 'me', 0)
+  assert.equal(doubled.limit, 16)
+  assert.equal(threadWindow(doubled, [incoming, ...events], 'me', 0), doubled)
+  assert.equal(threadWindow(doubled, [incoming, ...events], 'me', 10).unread, false)
 })

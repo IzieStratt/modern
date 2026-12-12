@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { auth, db } from '../lib/firebase'
 import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
 import { useLiveDoc, useLiveQuery, useRetryToken } from './live'
-import { secs, threadUnread } from './messages'
+import { initialThreadWindow, secs, threadWindow } from './messages'
 import type {
   ActivityDoc,
   CommentDoc,
@@ -336,17 +336,12 @@ export function useTyping(id: string | null | undefined) {
 export function useThreadSummary(ut: UserThreadDoc) {
   const me = useUid()
   const { data: seen, loading } = useThreadSeen(ut.id)
-  const { data: latest } = useMessages(ut.id, 1)
+  const [window, setWindow] = useState(initialThreadWindow)
+  const { data: messages } = useMessages(ut.id, window.limit)
   const cutoff = Math.max(secs(ut.lastDeletedAt), secs(me && seen?.[me]))
-  const status = me && !loading && latest ? threadUnread(latest, 1, me, cutoff) : false
-
-  // Keep the latest event for the preview even when it doesn't count as a message.
-  const [limit, setLimit] = useState(8)
-  const { data: history } = useMessages(status === 'more' ? ut.id : null, limit)
-  const result = status === 'more' && me && history ? threadUnread(history, limit, me, cutoff) : status
-  if (history && result === 'more') setLimit(limit * 2)
-
-  return { me, last: latest?.at(-1) ?? null, unread: result === true }
+  const next = me && !loading ? threadWindow(window, messages, me, cutoff) : window
+  if (next !== window) setWindow(next)
+  return { me, last: messages ? messages.at(-1) ?? null : next.last, unread: next.unread }
 }
 
 // ───────────── Feed (many friends' week media at once) ─────────────
