@@ -1,14 +1,12 @@
-import { useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { useActivity, useFriendGroups, useLastMessage, useMyThreads, useThreadSeen, useUid } from '../data/hooks'
 import type { UserThreadDoc } from '../data/types'
 import { toDate } from '../lib/weeks'
 
-const SEEN_KEY = 'modern:activitySeenAt'
-
-function readSeen() {
+function readSeen(key: string) {
   try {
-    return Number(localStorage.getItem(SEEN_KEY)) || 0
+    return Number(localStorage.getItem(key)) || 0
   } catch {
     return 0
   }
@@ -21,19 +19,22 @@ export function useBadges() {
   const location = useLocation()
   const { incoming } = useFriendGroups()
   const activity = useActivity(50)
-  const [seenAt, setSeenAt] = useState(readSeen)
+  const me = useUid()
+  const seenKey = `modern:activitySeenAt:${me}`
+  // Fall back to the old unscoped key so upgrading doesn't re-badge everything.
+  const [seenAt, setSeenAt] = useState(() => readSeen(seenKey) || readSeen('modern:activitySeenAt'))
   const onActivity = location.pathname.startsWith('/activity')
   const newest = secs(activity.data?.[0]?.createdAt)
 
   useEffect(() => {
     if (!onActivity || !newest || newest <= seenAt) return
     try {
-      localStorage.setItem(SEEN_KEY, String(newest))
+      localStorage.setItem(seenKey, String(newest))
     } catch {
       /* private mode */
     }
     setSeenAt(newest)
-  }, [onActivity, newest, seenAt])
+  }, [onActivity, newest, seenAt, seenKey])
 
   const activityCount = onActivity ? 0 : (activity.data ?? []).filter((a) => secs(a.createdAt) > seenAt).length
   const [unread, setUnread] = useState<Record<string, boolean>>({})
@@ -41,20 +42,23 @@ export function useBadges() {
   // Count only threads that still exist, so a thread you've left can't stay "unread".
   const messages = (threads.data ?? []).filter((t) => unread[t.id]).length
 
+  const report = useCallback((id: string, value: boolean) => {
+    setUnread((prev) => (!!prev[id] === value ? prev : { ...prev, [id]: value }))
+  }, [])
   const probes = (threads.data ?? []).map((t) => (
-    <ThreadProbe key={t.id} ut={t} onChange={(v) => setUnread((u) => (u[t.id] === v ? u : { ...u, [t.id]: v }))} />
+    <ThreadProbe key={t.id} ut={t} onChange={report} />
   ))
 
   return { badges: { friends: incoming.length, activity: activityCount, messages }, probes }
 }
 
 /** Invisible: subscribes to one thread's last message + seen state and reports unread. */
-function ThreadProbe({ ut, onChange }: { ut: UserThreadDoc; onChange: (unread: boolean) => void }) {
+const ThreadProbe = memo(function ThreadProbe({ ut, onChange }: { ut: UserThreadDoc; onChange: (id: string, unread: boolean) => void }) {
   const me = useUid()
   const last = useLastMessage(ut.id)
   const { data: seen } = useThreadSeen(ut.id)
   const lastAt = last ? secs(last.createdAt) : 0
   const unread = !!last && !!me && last.senderId !== me && lastAt > secs(ut.lastDeletedAt) && secs(seen?.[me]) < lastAt
-  useEffect(() => onChange(unread), [unread, onChange])
+  useEffect(() => onChange(ut.id, unread), [ut.id, unread, onChange])
   return null
-}
+})

@@ -70,10 +70,10 @@ export function Profile() {
   const weeksQ = useProfileWeeks(canSee ? uid : null)
   const [share, setShare] = useState(false)
   const [keys, setKeys] = useState(false)
-  const [recap, setRecap] = useState(false)
+  const [recapWeek, setRecapWeek] = useState<string | null>(null)
   const [menu, setMenu] = useState(false)
   useParamFlag('keys', useCallback(() => setKeys(true), []))
-  useParamFlag('recap', useCallback(() => setRecap(true), []))
+  useParamFlag('recap', useCallback(() => setRecapWeek(currentWeekId()), []))
   const navigate = useNavigate()
   const openComposer = useUI((s) => s.openComposer)
   const thisWeek = currentWeekId()
@@ -134,7 +134,7 @@ export function Profile() {
       <div className="prof-actions">
         {isMe ? (
           <>
-            <button className="pill" onClick={() => setRecap(true)}>
+            <button className="pill" onClick={() => setRecapWeek(thisWeek)}>
               Recaps
             </button>
             <button className="pill" onClick={() => setShare(true)}>
@@ -194,6 +194,7 @@ export function Profile() {
               weekId={w}
               index={i}
               isMe={isMe}
+              onRecap={setRecapWeek}
               onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
             />
           ))}
@@ -221,7 +222,7 @@ export function Profile() {
 
       <ShareProfileSheet open={share} onClose={() => setShare(false)} user={user} />
       {isMe && <KeysSheet open={keys} onClose={() => setKeys(false)} />}
-      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} />}
+      {isMe && <RecapSheet open={!!recapWeek} onClose={() => setRecapWeek(null)} initialWeek={recapWeek ?? undefined} />}
       {!isMe && <ProfileMenu open={menu} onClose={() => setMenu(false)} uid={uid} friend={friend} user={user} />}
     </div>
   )
@@ -252,12 +253,14 @@ function WeekSection({
   weekId,
   index,
   isMe,
+  onRecap,
   onAdd,
 }: {
   uid: string
   weekId: string
   index: number
   isMe: boolean
+  onRecap: (week: string) => void
   onAdd?: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -272,7 +275,6 @@ function WeekSection({
   const openViewer = useUI((s) => s.openViewer)
   const navigate = useNavigate()
   const [menu, setMenu] = useState(false)
-  const [recap, setRecap] = useState(false)
   const locked = error && 'code' in error && error.code === 'permission-denied'
 
   if (visible && items && items.length === 0 && !onAdd && !error) return null
@@ -328,11 +330,10 @@ function WeekSection({
               onClick: () => navigate(weekId === currentWeekId() ? '/' : `/?week=${weekId}`),
             },
             { label: 'Add photos', icon: 'plus', hidden: !onAdd, onClick: () => (setMenu(false), onAdd?.()) },
-            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), setRecap(true)) },
+            { label: 'Make a recap', icon: 'sparkle', hidden: !isMe || !items?.length, onClick: () => (setMenu(false), onRecap(weekId)) },
           ]}
         />
       </Sheet>
-      {isMe && <RecapSheet open={recap} onClose={() => setRecap(false)} initialWeek={weekId} />}
     </section>
   )
 }

@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithCustomToken, signOut, type User } from 'firebase/auth'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { version } from '../../package.json'
 import { auth, call } from './firebase'
 
@@ -23,11 +23,17 @@ export function logout() {
   return signOut(auth)
 }
 
-export function useAuthUser() {
+export function useAuthUser(onAccountChange: () => void) {
+  const previous = useRef<string | null>(null)
   const [state, setState] = useState<{ user: User | null; ready: boolean }>({
     user: auth.currentUser,
     ready: false,
   })
-  useEffect(() => onAuthStateChanged(auth, (user) => setState({ user, ready: true })), [])
+  useEffect(() => onAuthStateChanged(auth, (user) => {
+    // Clear old snapshots before the next account can render or subscribe.
+    if (previous.current && previous.current !== user?.uid) onAccountChange()
+    previous.current = user?.uid ?? null
+    setState({ user, ready: true })
+  }), [onAccountChange])
   return state
 }

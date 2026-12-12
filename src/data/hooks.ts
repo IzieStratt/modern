@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { collection, collectionGroup, getCountFromServer, limit, onSnapshot, orderBy, query, where, type QuerySnapshot } from 'firebase/firestore'
-import { useEffect, useMemo, useState } from 'react'
-import { auth, db } from '../lib/firebase'
+import { collection, collectionGroup, getCountFromServer, getDocs, limit, orderBy, query, where, type QuerySnapshot } from 'firebase/firestore'
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
+import { db } from '../lib/firebase'
 import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
-import { batchFeed, pendingFeed } from './feed'
-import { useLiveDoc, useLiveQuery, useRetryToken } from './live'
+import { queryClient } from './client'
+import { feedStore } from './feed'
+import { liveQuery, useLiveDoc, useLiveQuery } from './live'
 import type {
   ActivityDoc,
   CommentDoc,
@@ -26,10 +27,11 @@ import type {
   UserThreadDoc,
 } from './types'
 
-export function useUid(): string | null {
-  const [uid, setUid] = useState(auth.currentUser?.uid ?? null)
-  useEffect(() => auth.onAuthStateChanged((u) => setUid(u?.uid ?? null)), [])
-  return uid
+// App owns the single Firebase auth observer for this whole tree.
+export const AccountContext = createContext<string | null>(null)
+
+export function useUid() {
+  return useContext(AccountContext)
 }
 
 // ───────────── Users ─────────────
@@ -136,11 +138,38 @@ function withWeek(weekId: string) {
     snap.docs.map((d) => ({ id: d.id, weekId, ...d.data() }) as MediaDoc).filter((m) => m.fullSizeURL)
 }
 
+function weekQuery(uid: string, weekId: string) {
+  return query(collection(db, `users/${uid}/media/${weekId}/items`), orderBy('createdAt', 'asc'))
+}
+
+function weekSource(uid: string, weekId: string) {
+  return liveQuery(`week:${uid}:${weekId}`, () => weekQuery(uid, weekId), withWeek(weekId))
+}
+
+/** Rewind and Recap only need a snapshot. Reuse a live week if possible.
+ * Otherwise deduplicate overlapping date ranges without starting new listeners. */
+export async function loadWeeks(uid: string, weeks: string[]) {
+  const results = await Promise.all(weeks.map(async (weekId) => {
+    const live = weekSource(uid, weekId).getSnapshot()
+    if (live.error) throw live.error
+    if (live.data) return live.data
+    return queryClient.fetchQuery({
+      queryKey: ['weekMedia', uid, weekId],
+      queryFn: async () => withWeek(weekId)(await getDocs(weekQuery(uid, weekId))),
+      staleTime: 30_000,
+      gcTime: 2 * 60_000,
+      networkMode: 'always', // Firestore handles offline reads from its own cache.
+      retry: false,
+    })
+  }))
+  return results.flat()
+}
+
 /** Live media for one user's week, oldest first. */
 export function useWeekMedia(uid: string | null | undefined, weekId: string | null | undefined) {
   return useLiveQuery<MediaDoc>(
     uid && weekId ? `week:${uid}:${weekId}` : null,
-    () => query(collection(db, `users/${uid}/media/${weekId}/items`), orderBy('createdAt', 'asc')),
+    () => weekQuery(uid!, weekId!),
     withWeek(weekId ?? ''),
   )
 }
@@ -346,22 +375,9 @@ export function useLastMessage(id: string | null | undefined) {
  */
 export function useFeed(uids: string[], weekId: string) {
   const key = uids.slice().sort().join(',')
-  const retry = useRetryToken()
-  const initial = useMemo(() => ({ weekId, entries: pendingFeed(key ? key.split(',') : []) }), [key, weekId])
-  const [state, setState] = useState({ initial, entries: initial.entries })
-  useEffect(() => {
-    const { receive, cancel } = batchFeed(initial.entries, (entries) => setState({ initial, entries }))
-    const unsubs = Object.keys(initial.entries).map((uid) =>
-      onSnapshot(
-        query(collection(db, `users/${uid}/media/${weekId}/items`), orderBy('createdAt', 'asc')),
-        (snap) => receive(uid, withWeek(weekId)(snap), false),
-        (err) => receive(uid, [], err.code === 'permission-denied'),
-      ),
-    )
-    return () => {
-      cancel()
-      unsubs.forEach((u) => u())
-    }
-  }, [initial, weekId, retry])
-  return state.initial === initial ? state.entries : initial.entries
+  const store = useMemo(
+    () => feedStore(key ? key.split(',') : [], (uid) => weekSource(uid, weekId)),
+    [key, weekId],
+  )
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
 }

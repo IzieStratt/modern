@@ -18,6 +18,7 @@ import {
 import { getDownloadURL, ref, uploadBytes } from 'firebase/storage'
 import { auth, call, db, storage } from '../lib/firebase'
 import { currentWeekId, weekIdOf } from '../lib/weeks'
+import { invalidateWeek } from './client'
 import { retryFailed } from './live'
 import type { CommentDoc, CoverFont, JournalDoc, MediaDoc, MessageDoc, Permission, PrivateSettings, UserDoc } from './types'
 
@@ -211,6 +212,7 @@ export async function uploadToWeek(input: UploadInput): Promise<MediaDoc> {
     ...(input.latitude != null ? { latitude: input.latitude, longitude: input.longitude } : {}),
   }
   await setDoc(doc(db, `users/${uid}/media/${weekId}/items/${mediaId}`), data)
+  invalidateWeek(uid, weekId)
   // Posting unlocks friends' weeks ("post to see"); re-open rejected listeners.
   setTimeout(retryFailed, 1500)
   return { id: mediaId, weekId, ...data }
@@ -239,10 +241,15 @@ export async function uploadToJournal(journalId: string, input: UploadInput): Pr
   return { id: mediaId, journalId, ...data }
 }
 
-export const deleteMedia = (r: MediaRef) => deleteDoc(doc(db, mediaDocPath(r)))
+export async function deleteMedia(r: MediaRef) {
+  await deleteDoc(doc(db, mediaDocPath(r)))
+  if (r.kind === 'user') invalidateWeek(r.ownerId, r.weekId)
+}
 
-export const setMediaLocation = (r: MediaRef, locationName: string | null) =>
-  setDoc(doc(db, mediaDocPath(r)), { locationName: locationName ? locationName : deleteField() }, { merge: true })
+export async function setMediaLocation(r: MediaRef, locationName: string | null) {
+  await setDoc(doc(db, mediaDocPath(r)), { locationName: locationName ? locationName : deleteField() }, { merge: true })
+  if (r.kind === 'user') invalidateWeek(r.ownerId, r.weekId)
+}
 
 export const tagUser = (r: MediaRef, userId: string) => call('tagMediaForUser', { ...callableRef(r), userId })
 export const untagUser = (r: MediaRef, userId: string) => call('removeMediaTagForUser', { ...callableRef(r), userId })

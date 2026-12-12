@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useRef } from 'react'
+import { lazy, Suspense, useCallback, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { useBadges } from './components/Badges'
 import { Composer } from './components/Composer'
@@ -9,7 +9,7 @@ import { Shortcuts } from './components/Shortcuts'
 import { Toasts } from './components/Toasts'
 import { Viewer } from './components/Viewer'
 import { resetLive } from './data/live'
-import { useMe } from './data/hooks'
+import { AccountContext, useMe } from './data/hooks'
 import { useAuthUser } from './lib/auth'
 import { useUI } from './lib/ui'
 import { Activity } from './screens/Activity'
@@ -27,24 +27,21 @@ const AlbumScreen = lazy(() => import('./screens/albums/Albums').then((m) => ({ 
 const SettingsScreen = lazy(() => import('./screens/settings/Settings').then((m) => ({ default: m.SettingsScreen })))
 
 export default function App() {
-  const { user, ready } = useAuthUser()
   const qc = useQueryClient()
-  const prev = useRef<string | null>(null)
-
-  // Drop every cached listener/query when the signed-in account changes.
-  useEffect(() => {
-    const uid = user?.uid ?? null
-    if (prev.current && prev.current !== uid) {
-      resetLive()
-      qc.clear()
-      useUI.setState({ viewer: null, composer: null })
-    }
-    prev.current = uid
-  }, [user, qc])
+  const clearAccount = useCallback(() => {
+    resetLive()
+    qc.clear()
+    useUI.setState({ viewer: null, composer: null })
+  }, [qc])
+  const { user, ready } = useAuthUser(clearAccount)
 
   if (!ready) return <Splash />
   if (!user) return <Login />
-  return <SignedIn />
+  return (
+    <AccountContext key={user.uid} value={user.uid}>
+      <SignedIn />
+    </AccountContext>
+  )
 }
 
 function Splash() {

@@ -1,13 +1,12 @@
-import { collection, getDocs, orderBy, query } from 'firebase/firestore'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/Sheet'
 import { Thumb } from '../components/Thumb'
-import { useMe, useProfileWeeks, useUid } from '../data/hooks'
+import { loadWeeks, useMe, useProfileWeeks, useUid } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 import { errorMessage } from '../lib/errors'
-import { db } from '../lib/firebase'
+import { createBitmapCache } from '../lib/bitmapCache'
 import { toast } from '../lib/ui'
 import { currentWeekId, toDate, weekEnd, weekNumber, weekRangeLabel, weekStart } from '../lib/weeks'
 import './recap.css'
@@ -27,38 +26,18 @@ const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'nume
 const dayFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 
-async function fetchWeeks(uid: string, weeks: string[]) {
-  const all = await Promise.all(
-    weeks.map(async (w) => {
-      const snap = await getDocs(query(collection(db, `users/${uid}/media/${w}/items`), orderBy('createdAt', 'asc')))
-      return snap.docs.map((d) => ({ id: d.id, weekId: w, ...d.data() }) as MediaDoc)
-    }),
-  )
-  return all.flat().filter((m) => m.fullSizeURL && !m.videoURL)
-}
-
-const bitmapCache = new Map<string, Promise<ImageBitmap>>()
-function loadBitmap(url: string) {
-  let p = bitmapCache.get(url)
-  if (!p) {
-    p = fetch(url)
-      .then((r) => {
-        if (!r.ok) throw new Error(`Couldn't load a photo (${r.status}).`)
-        return r
-      })
-      .then((r) => r.blob())
-      .then((b) => createImageBitmap(b))
-    // Don't remember failures, so the next render tries again.
-    p.catch(() => bitmapCache.delete(url))
-    bitmapCache.set(url, p)
-  }
-  return p
-}
-
 export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onClose: () => void; initialWeek?: string }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Recap" width={980} dark>
+      <RecapContent initialWeek={initialWeek} />
+    </Sheet>
+  )
+}
+
+function RecapContent({ initialWeek }: { initialWeek?: string }) {
   const uid = useUid()
   const { data: me } = useMe()
-  const { data: weeksData } = useProfileWeeks(open ? uid : null)
+  const { data: weeksData } = useProfileWeeks(uid)
   const [range, setRange] = useState<Range>('week')
   const [weekId, setWeekId] = useState(initialWeek ?? currentWeekId())
   const [template, setTemplate] = useState<Template>('polaroid')
@@ -68,14 +47,9 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
   const [rendering, setRendering] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  useEffect(() => {
-    if (open && initialWeek) {
-      setWeekId(initialWeek)
-      setRange('week')
-    }
-  }, [open, initialWeek])
-
-  const anchor = weekStart(weekId)
+  const cache = useMemo(() => createBitmapCache(), [])
+  useEffect(() => () => cache.retain([]), [cache])
+  const anchor = useMemo(() => weekStart(weekId), [weekId])
   const { weeks, title, subtitle } = useMemo(() => {
     const all = weeksData?.weeks ?? []
     if (range === 'week')
@@ -99,15 +73,16 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
 
   // load photos for the range
   useEffect(() => {
-    if (!open || !uid) return
+    if (!uid) return
     let cancelled = false
     setMedia(null)
-    fetchWeeks(uid, weeks)
+    loadWeeks(uid, weeks)
       .then((items) => {
         if (cancelled) return
         const y = anchor.getFullYear()
         const m = anchor.getMonth()
         const filtered = items.filter((it) => {
+          if (it.videoURL) return false
           const d = toDate(it.createdAt)
           if (!d || range === 'week') return true
           return range === 'month' ? d.getFullYear() === y && d.getMonth() === m : d.getFullYear() === y
@@ -120,7 +95,7 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, uid, weeks.join(','), range])
+  }, [uid, weeks.join(','), range, anchor])
 
   const [renderError, setRenderError] = useState<string | null>(null)
   const chosen = useMemo(() => (media ?? []).filter((m) => picked.includes(m.id)), [media, picked])
@@ -128,17 +103,26 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
   // render preview
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!open || !canvas || !chosen.length) return
+    const urls = (template === 'polaroid' ? chosen.slice(0, 1) : chosen).map((item) => item.fullSizeURL)
+    cache.retain(urls)
+    if (!canvas || !urls.length) return
     let cancelled = false
     setRendering(true)
     setRenderError(null)
-    draw(canvas, { template, aspect, items: chosen, title, subtitle, username: me?.username ?? '' })
+    Promise.all([
+      Promise.all(urls.map(cache.load)),
+      document.fonts.load('80px "DM Serif Display"'),
+      document.fonts.load('600 32px "Inter Variable"'),
+    ])
+      .then(([bitmaps]) => {
+        if (!cancelled) draw(canvas, { template, aspect, items: chosen, title, subtitle, username: me?.username ?? '' }, bitmaps)
+      })
       .catch((err) => !cancelled && setRenderError(errorMessage(err, "Couldn't render the recap.")))
       .finally(() => !cancelled && setRendering(false))
     return () => {
       cancelled = true
     }
-  }, [open, chosen, template, aspect, title, subtitle, me?.username])
+  }, [cache, chosen, template, aspect, title, subtitle, me?.username])
 
   async function exportImage(share: boolean) {
     const canvas = canvasRef.current
@@ -160,111 +144,109 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
   const tIndex = TEMPLATES.findIndex((t) => t.id === template)
 
   return (
-    <Sheet open={open} onClose={onClose} title="Recap" width={980} dark>
-      <div className="recap">
-        <div className="recap-preview">
-          <motion.div
-            className="recap-canvas-wrap"
-            style={{ aspectRatio: `${SIZES[aspect][0]} / ${SIZES[aspect][1]}` }}
-            drag="x"
-            dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.25}
-            onDragEnd={(_, info) => {
-              if (info.offset.x < -60) setTemplate(TEMPLATES[Math.min(TEMPLATES.length - 1, tIndex + 1)].id)
-              if (info.offset.x > 60) setTemplate(TEMPLATES[Math.max(0, tIndex - 1)].id)
-            }}
-          >
-            <canvas ref={canvasRef} />
-            {renderError && <p className="recap-error" role="alert">{renderError}</p>}
-            <AnimatePresence>
-              {(rendering || media === null) && (
-                <motion.span className="recap-loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <span className="skel" />
-                </motion.span>
-              )}
-            </AnimatePresence>
-            {media && media.length === 0 && <span className="recap-none">No photos in this range</span>}
-          </motion.div>
-          <div className="recap-dots">
-            {TEMPLATES.map((t) => (
-              <button key={t.id} className={t.id === template ? 'on' : ''} onClick={() => setTemplate(t.id)} aria-label={t.label} />
-            ))}
-          </div>
-        </div>
-        <div className="recap-controls">
-          <label className="recap-label">Time range</label>
-          <div className="chips">
-            {(['week', 'month', 'year'] as Range[]).map((r) => (
-              <button key={r} className={`chip ${range === r ? 'on' : ''}`} onClick={() => setRange(r)}>
-                {r === 'week' ? 'Week' : r === 'month' ? 'Month' : 'Year'}
-              </button>
-            ))}
-          </div>
-          {weeksData?.weeks?.length ? (
-            <select className="field recap-select" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
-              {[...new Set([currentWeekId(), ...weeksData.weeks])]
-                .sort()
-                .reverse()
-                .map((w) => (
-                  <option key={w} value={w}>
-                    {range === 'week'
-                      ? `Week ${weekNumber(w)} · ${weekRangeLabel(w)}`
-                      : range === 'month'
-                        ? monthFmt.format(weekStart(w))
-                        : weekStart(w).getFullYear()}
-                  </option>
-                ))}
-            </select>
-          ) : null}
-          <label className="recap-label">Style</label>
-          <div className="chips">
-            {TEMPLATES.map((t) => (
-              <button key={t.id} className={`chip ${template === t.id ? 'on' : ''}`} onClick={() => setTemplate(t.id)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <label className="recap-label">Size</label>
-          <div className="chips">
-            {(['story', 'feed', 'square'] as Aspect[]).map((a) => (
-              <button key={a} className={`chip ${aspect === a ? 'on' : ''}`} onClick={() => setAspect(a)}>
-                {a === 'story' ? 'Stories' : a === 'feed' ? 'Feed' : 'Square'}
-              </button>
-            ))}
-          </div>
-          <label className="recap-label">
-            Photos <span className="muted">{picked.length} selected</span>
-          </label>
-          <div className="recap-picks scroll-y">
-            {(media ?? []).map((m) => {
-              const on = picked.includes(m.id)
-              return (
-                <button
-                  key={m.id}
-                  className={`recap-pick ${on ? 'on' : ''}`}
-                  onClick={() =>
-                    setPicked((p) => (on ? p.filter((x) => x !== m.id) : p.length >= 12 ? p : [...p, m.id]))
-                  }
-                >
-                  <Thumb src={m.fullSizeURL} />
-                  {on && (
-                    <span className="recap-pick-n">{picked.indexOf(m.id) + 1}</span>
-                  )}
-                </button>
-              )
-            })}
-          </div>
-          <div className="recap-actions">
-            <button className="pill ghost block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(false)}>
-              <Icon name="download" size={18} /> Download
-            </button>
-            <button className="pill solid block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(true)}>
-              <Icon name="share" size={18} /> Share
-            </button>
-          </div>
+    <div className="recap">
+      <div className="recap-preview">
+        <motion.div
+          className="recap-canvas-wrap"
+          style={{ aspectRatio: `${SIZES[aspect][0]} / ${SIZES[aspect][1]}` }}
+          drag="x"
+          dragConstraints={{ left: 0, right: 0 }}
+          dragElastic={0.25}
+          onDragEnd={(_, info) => {
+            if (info.offset.x < -60) setTemplate(TEMPLATES[Math.min(TEMPLATES.length - 1, tIndex + 1)].id)
+            if (info.offset.x > 60) setTemplate(TEMPLATES[Math.max(0, tIndex - 1)].id)
+          }}
+        >
+          <canvas ref={canvasRef} />
+          {renderError && <p className="recap-error" role="alert">{renderError}</p>}
+          <AnimatePresence>
+            {(rendering || media === null) && (
+              <motion.span className="recap-loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                <span className="skel" />
+              </motion.span>
+            )}
+          </AnimatePresence>
+          {media && media.length === 0 && <span className="recap-none">No photos in this range</span>}
+        </motion.div>
+        <div className="recap-dots">
+          {TEMPLATES.map((t) => (
+            <button key={t.id} className={t.id === template ? 'on' : ''} onClick={() => setTemplate(t.id)} aria-label={t.label} />
+          ))}
         </div>
       </div>
-    </Sheet>
+      <div className="recap-controls">
+        <label className="recap-label">Time range</label>
+        <div className="chips">
+          {(['week', 'month', 'year'] as Range[]).map((r) => (
+            <button key={r} className={`chip ${range === r ? 'on' : ''}`} onClick={() => setRange(r)}>
+              {r === 'week' ? 'Week' : r === 'month' ? 'Month' : 'Year'}
+            </button>
+          ))}
+        </div>
+        {weeksData?.weeks?.length ? (
+          <select className="field recap-select" value={weekId} onChange={(e) => setWeekId(e.target.value)}>
+            {[...new Set([currentWeekId(), ...weeksData.weeks])]
+              .sort()
+              .reverse()
+              .map((w) => (
+                <option key={w} value={w}>
+                  {range === 'week'
+                    ? `Week ${weekNumber(w)} · ${weekRangeLabel(w)}`
+                    : range === 'month'
+                      ? monthFmt.format(weekStart(w))
+                      : weekStart(w).getFullYear()}
+                </option>
+              ))}
+          </select>
+        ) : null}
+        <label className="recap-label">Style</label>
+        <div className="chips">
+          {TEMPLATES.map((t) => (
+            <button key={t.id} className={`chip ${template === t.id ? 'on' : ''}`} onClick={() => setTemplate(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <label className="recap-label">Size</label>
+        <div className="chips">
+          {(['story', 'feed', 'square'] as Aspect[]).map((a) => (
+            <button key={a} className={`chip ${aspect === a ? 'on' : ''}`} onClick={() => setAspect(a)}>
+              {a === 'story' ? 'Stories' : a === 'feed' ? 'Feed' : 'Square'}
+            </button>
+          ))}
+        </div>
+        <label className="recap-label">
+          Photos <span className="muted">{picked.length} selected</span>
+        </label>
+        <div className="recap-picks scroll-y">
+          {(media ?? []).map((m) => {
+            const on = picked.includes(m.id)
+            return (
+              <button
+                key={m.id}
+                className={`recap-pick ${on ? 'on' : ''}`}
+                onClick={() =>
+                  setPicked((p) => (on ? p.filter((x) => x !== m.id) : p.length >= 12 ? p : [...p, m.id]))
+                }
+              >
+                <Thumb src={m.fullSizeURL} />
+                {on && (
+                  <span className="recap-pick-n">{picked.indexOf(m.id) + 1}</span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <div className="recap-actions">
+          <button className="pill ghost block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(false)}>
+            <Icon name="download" size={18} /> Download
+          </button>
+          <button className="pill solid block" disabled={!chosen.length || rendering || !!renderError} onClick={() => exportImage(true)}>
+            <Icon name="share" size={18} /> Share
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -272,13 +254,11 @@ export function RecapSheet({ open, onClose, initialWeek }: { open: boolean; onCl
 
 type DrawOpts = { template: Template; aspect: Aspect; items: MediaDoc[]; title: string; subtitle: string; username: string }
 
-async function draw(canvas: HTMLCanvasElement, o: DrawOpts) {
+function draw(canvas: HTMLCanvasElement, o: DrawOpts, bitmaps: ImageBitmap[]) {
   const [W, H] = SIZES[o.aspect]
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d')!
-  await Promise.all([document.fonts.load('80px "DM Serif Display"'), document.fonts.load('600 32px "Inter Variable"')])
-  const bitmaps = await Promise.all(o.items.map((m) => loadBitmap(m.fullSizeURL)))
   if (o.template === 'polaroid') drawPolaroid(ctx, W, H, bitmaps[0], o.items[0], o)
   else if (o.template === 'grid') drawGrid(ctx, W, H, bitmaps, o)
   else drawStrip(ctx, W, H, bitmaps, o)
