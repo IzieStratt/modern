@@ -245,16 +245,6 @@ img {
   opacity: 0.4;
 }
 
-/* Cut the doorway out of the filled house so the nav background shows through. */
-.lucide-house[fill='currentColor'] {
-  clip-path: polygon(0 0, 100% 0, 100% 100%, 62.5% 100%, 62.5% 50%, 37.5% 50%, 37.5% 100%, 0 100%);
-}
-
-/* The second person is an open contour. Only fill the foreground figure. */
-.lucide-users-round[fill='currentColor'] > path:last-of-type {
-  fill: none;
-}
-
 .icon-btn {
   display: inline-grid;
   place-items: center;
