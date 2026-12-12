@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { initialThreadWindow, threadUnread, threadWindow } from '../src/data/messages.ts'
+import { MAX_THREAD_WINDOW, initialThreadWindow, threadUnread, threadWindow } from '../src/data/messages.ts'
 
 const incoming = { type: 'text', senderId: 'friend', createdAt: 10 }
 const friendship = { type: 'became_friends', createdAt: 20 }
@@ -42,4 +42,26 @@ test('widening a live query preserves the preview and unread dot until it resolv
   assert.equal(doubled.limit, 16)
   assert.equal(threadWindow(doubled, [incoming, ...events], 'me', 0), doubled)
   assert.equal(threadWindow(doubled, [incoming, ...events], 'me', 10).unread, false)
+})
+
+test('a widened result served only from the local cache cannot settle the dot', () => {
+  const wider = threadWindow(threadWindow(initialThreadWindow, [incoming], 'me', 0), [friendship], 'me', 0)
+  assert.equal(wider.unread, true)
+  // The cache is missing the reply sent from another device.
+  const cached = threadWindow(wider, [incoming, friendship], 'me', 0, true)
+  assert.equal(cached.unread, true)
+  const reply = { type: 'text', senderId: 'me', createdAt: 15 }
+  assert.equal(threadWindow(cached, [incoming, reply, friendship], 'me', 0, false).unread, false)
+  // The first, single-message query still uses cached data so dots show offline.
+  assert.equal(threadWindow(initialThreadWindow, [incoming], 'me', 0, true).unread, true)
+})
+
+test('looking back stops at the maximum window', () => {
+  let window = initialThreadWindow
+  for (let i = 0; i < 10 && window.limit < MAX_THREAD_WINDOW; i++)
+    window = threadWindow(window, Array(window.limit).fill(friendship), 'me', 0)
+  assert.equal(window.limit, MAX_THREAD_WINDOW)
+  const settled = threadWindow(window, Array(MAX_THREAD_WINDOW).fill(friendship), 'me', 0)
+  assert.equal(settled.limit, MAX_THREAD_WINDOW)
+  assert.equal(settled.unread, false)
 })

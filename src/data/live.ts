@@ -167,6 +167,25 @@ export function useLiveQuery<T>(
   )
 }
 
+/**
+ * Live query that also reports whether the result came only from the local
+ * cache, which can have gaps. It re-emits when the server confirms the result.
+ */
+export function useLiveQueryWithSource<T>(
+  key: string | null,
+  makeQuery: () => Query<DocumentData>,
+  map: (snap: QuerySnapshot<DocumentData>) => T[],
+): LiveState<{ items: T[]; fromCache: boolean }> {
+  return useLive<{ items: T[]; fromCache: boolean }>(key ? `qs:${key}` : null, (k) =>
+    onSnapshot(
+      makeQuery(),
+      { includeMetadataChanges: true },
+      (snap) => emit(k, { data: { items: map(snap), fromCache: snap.metadata.fromCache }, error: null, loading: false }),
+      (error) => emit(k, { data: { items: [], fromCache: false }, error, loading: false }),
+    ),
+  )
+}
+
 /** Drop every listener (used on sign-out). */
 export function resetLive() {
   for (const e of entries.values()) {
