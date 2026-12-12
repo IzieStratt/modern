@@ -39,6 +39,7 @@ export function WeekStrip({
               key={it.id}
               aria-label={`Open ${it.isVideo ? 'video' : 'photo'} ${i + 1}${it.label ? `, ${it.label}` : ''}`}
               className="strip-tile"
+              data-media-id={it.url ? it.id : undefined}
               onClick={() => onOpen?.(i)}
             >
               {it.note && !it.url ? (

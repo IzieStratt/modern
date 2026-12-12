@@ -39,7 +39,7 @@ export function JustifiedGrid({
       {rows.map((r, i) => (
         <div key={i} className="alb-jrow" style={{ height: r.h, gap }}>
           {r.tiles.map(({ m, w }) => (
-            <button key={m.id} className="alb-tile" style={{ width: w }} onClick={() => onOpen(m)} aria-label="Open photo">
+            <button key={m.id} className="alb-tile" data-media-id={m.id} style={{ width: w }} onClick={() => onOpen(m)} aria-label="Open photo">
               <Thumb src={m.fullSizeURL} />
               {m.videoURL && (
                 <span className="alb-tile-badge">

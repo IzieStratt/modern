@@ -1,5 +1,16 @@
-import { AnimatePresence, motion, useDragControls, useIsPresent, useMotionValue, useTransform, type PanInfo } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  AnimatePresence,
+  animate,
+  motion,
+  useDragControls,
+  useMotionValue,
+  usePresence,
+  useReducedMotion,
+  useTransform,
+  type AnimationPlaybackControlsWithThen,
+  type PanInfo,
+} from 'motion/react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { useUser } from '../data/hooks'
@@ -10,6 +21,7 @@ import { Avatar } from './Avatar'
 import { Caption, Comments, LikeButton, useLikeToggle } from './Comments'
 import { Icon } from './Icon'
 import { MediaActions } from './MediaActions'
+import { ZOOM_EASE, atRest, coverOrigin, findOrigin, hideWhileFlying, restClip } from './viewerZoom'
 import './viewer.css'
 
 const fullDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
@@ -22,7 +34,7 @@ export function Viewer() {
 }
 
 function ViewerInner({ viewer }: { viewer: ViewerState }) {
-  const present = useIsPresent()
+  const [present, safeToRemove] = usePresence()
   const close = useUI((s) => s.closeViewer)
   const setIndex = useUI((s) => s.setViewerIndex)
   const { items, index } = viewer
@@ -38,10 +50,63 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
 
   // Move focus into the dialog and give it back to whatever opened it.
   const root = useRef<HTMLDivElement>(null)
+  // What had focus when the viewer opened: the thumbnail clicked, usually.
+  const [opener] = useState(() => document.activeElement)
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null
     root.current?.focus({ preventScroll: true })
-    return () => prev?.focus?.({ preventScroll: true })
+    return () => (opener as HTMLElement | null)?.focus?.({ preventScroll: true })
+  }, [opener])
+
+  // Like the app, the photo grows out of its thumbnail and shrinks back into it on close.
+  // Everything around the photo fades with it.
+  const reduceMotion = useReducedMotion()
+  const media = useRef<HTMLElement | null>(null)
+  const flight = useRef<AnimationPlaybackControlsWithThen | null>(null)
+  const unhide = useRef<() => void>(() => {})
+  const [shown, setShown] = useState(false)
+  useLayoutEffect(() => {
+    const el = media.current
+    const raf = requestAnimationFrame(() => setShown(true))
+    if (!el) return () => cancelAnimationFrame(raf)
+    const origin = reduceMotion ? null : findOrigin(viewer.items[viewer.index].id, opener)
+    const fly = (from_ = origin) => {
+      el.style.opacity = ''
+      if (!from_) {
+        flight.current = animate(el, { opacity: [0, 1], scale: [0.94, 1] }, { duration: 0.24, ease: ZOOM_EASE })
+        return
+      }
+      const from = coverOrigin(el, from_)
+      unhide.current = hideWhileFlying(from_)
+      flight.current = animate(
+        el,
+        { x: [from.x, 0], y: [from.y, 0], scale: [from.scale, 1], clipPath: [from.clipPath, restClip(el)] },
+        { duration: 0.36, ease: ZOOM_EASE },
+      )
+      flight.current.then(() => unhide.current())
+    }
+    // Wait for the photo's size (it's usually cached from the thumbnail), but not for long.
+    if (!(el instanceof HTMLImageElement) || (el.complete && el.naturalWidth)) {
+      fly()
+      return () => cancelAnimationFrame(raf)
+    }
+    el.style.opacity = '0'
+    // Not loaded in time: fade it in where it is instead.
+    const timer = window.setTimeout(() => {
+      el.removeEventListener('load', onLoad)
+      fly(null)
+    }, 400)
+    const onLoad = () => {
+      clearTimeout(timer)
+      fly()
+    }
+    el.addEventListener('load', onLoad, { once: true })
+    return () => {
+      cancelAnimationFrame(raf)
+      clearTimeout(timer)
+      el.removeEventListener('load', onLoad)
+    }
+    // Runs once, for the photo the viewer opened on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const go = useCallback(
@@ -112,6 +177,36 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
     else if (offset.x > 80 || velocity.x > 500) go(-1)
   }
 
+  // Closing: fly the photo back into its thumbnail (from wherever a swipe left it), then unmount.
+  useEffect(() => {
+    if (present) return
+    flight.current?.stop()
+    unhide.current()
+    y.stop()
+    const el = media.current?.isConnected ? media.current : null
+    const origin = el && item && !reduceMotion ? findOrigin(item.id, opener) : null
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      unhide.current()
+      safeToRemove?.()
+    }
+    if (el && origin && (!(el instanceof HTMLImageElement) || el.naturalWidth)) {
+      atRest(el)
+      const to = coverOrigin(el, origin)
+      unhide.current = hideWhileFlying(origin)
+      animate(el, { x: [0, to.x], y: [0, to.y], scale: [1, to.scale], clipPath: [restClip(el), to.clipPath] }, { duration: 0.3, ease: ZOOM_EASE }).then(
+        finish,
+      )
+    } else if (root.current) animate(root.current, { opacity: 0 }, { duration: 0.2 }).then(finish)
+    else finish()
+    // Safety net: never leave a closed viewer on screen.
+    const timer = window.setTimeout(finish, 600)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present])
+
   const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
     return () => {
@@ -145,11 +240,8 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
   const memory = item.memoryType && item.memoryCreatedAt ? toDate(item.memoryCreatedAt) : null
 
   return (
-    <motion.div
-      className={`viewer ${showComments ? 'with-panel' : ''}`}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+    <div
+      className={`viewer ${showComments ? 'with-panel' : ''} ${shown && present ? '' : 'is-hidden'}`}
       role="dialog"
       aria-modal="true"
       inert={!present}
@@ -157,6 +249,7 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
       ref={root}
       tabIndex={-1}
     >
+      <div className="viewer-backdrop viewer-fade">
       <motion.div className="viewer-bg" style={{ opacity: bgOpacity }}>
         <AnimatePresence initial={false}>
           <motion.img
@@ -170,9 +263,10 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
           />
         </AnimatePresence>
       </motion.div>
+      </div>
 
       <div className="viewer-col">
-        <header className="viewer-head">
+        <header className="viewer-head viewer-fade">
           <div className="viewer-progress">
             {items.length > 1 &&
               items.length <= 40 &&
@@ -242,7 +336,13 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
               exit="exit"
               transition={{ type: 'spring', stiffness: 380, damping: 36, opacity: { duration: 0.2 } }}
             >
-              <MediaElement item={item} />
+              <MediaElement
+                item={item}
+                ref={(el) => {
+                  // The outgoing photo unmounts after the incoming one mounts; keep the newest.
+                  if (el) media.current = el
+                }}
+              />
             </motion.div>
           </AnimatePresence>
           <AnimatePresence>
@@ -284,7 +384,7 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
           </button>
         </motion.div>
 
-        <footer className="viewer-foot">
+        <footer className="viewer-foot viewer-fade">
           <div className="viewer-meta">
             <h3>{item.locationName || (created ? weekday.format(created) : '')}</h3>
             {created && (
@@ -312,6 +412,7 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
         </footer>
       </div>
 
+      <div className="viewer-panel-slot viewer-fade">
       <AnimatePresence initial={false}>
         {showComments && (
           <motion.aside
@@ -331,16 +432,18 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
           </motion.aside>
         )}
       </AnimatePresence>
+      </div>
 
       <MediaActions item={menuItem ?? item} open={menu} onClose={() => setMenu(false)} />
-    </motion.div>
+    </div>
   )
 }
 
-function MediaElement({ item }: { item: ViewerItem }) {
+function MediaElement({ item, ref }: { item: ViewerItem; ref: (el: HTMLElement | null) => void }) {
   if (item.videoURL) {
     return (
       <video
+        ref={ref}
         src={item.videoURL}
         poster={item.fullSizeURL}
         autoPlay
@@ -352,5 +455,5 @@ function MediaElement({ item }: { item: ViewerItem }) {
       />
     )
   }
-  return <img src={item.fullSizeURL} alt="" draggable={false} />
+  return <img ref={ref} src={item.fullSizeURL} alt="" draggable={false} />
 }
