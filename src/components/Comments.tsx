@@ -221,9 +221,9 @@ export function Comments({ item }: { item: MediaDoc }) {
           className="comments-send"
           disabled={!text.trim() || sending}
           whileTap={{ scale: 0.85 }}
-          aria-label="Send"
+          aria-label={writesCaption ? 'Save caption' : 'Send'}
         >
-          <Icon name="send" size={19} stroke={2} />
+          <Icon name={writesCaption ? 'check' : 'send'} size={19} stroke={2} />
         </motion.button>
       </form>
     </div>
@@ -322,7 +322,7 @@ function CommentRow({
           <Link to={`/u/${c.uid}`} onClick={onNavigate}>
             <b>{author?.username ?? '…'}</b>
           </Link>
-          <span className="muted">{shortAgo(c.createdAt)}</span>
+          {!isCaption && <span className="muted">{shortAgo(c.createdAt)}</span>}
         </div>
         {c.text && <p className="comment-text">{renderMentions(c.text)}</p>}
         {c.commentMedia?.photoURL && <img className="comment-media" src={c.commentMedia.photoURL} alt="" loading="lazy" />}
