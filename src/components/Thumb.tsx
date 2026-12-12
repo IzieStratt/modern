@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
-/** Image that fades in once decoded, over a neutral placeholder. */
+/** Fade in the initial image. When scrubbing, keep the same loaded image
+ * visible while the browser decodes the next source. */
 export function Thumb({ src, alt = '', className = '', fit = 'cover' }: { src?: string | null; alt?: string; className?: string; fit?: 'cover' | 'contain' }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState<string>()

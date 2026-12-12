@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useIsPresent, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { AnimatePresence, motion, useDragControls, useIsPresent, useMotionValue, useTransform, type PanInfo } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -99,6 +99,7 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
   const scale = useTransform(y, [0, 300], [1, 0.85])
 
   // motion doesn't swallow the click that ends a mouse drag; ignore it ourselves.
+  const dragControls = useDragControls()
   const dragged = useRef(false)
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const { offset, velocity } = info
@@ -209,11 +210,19 @@ function ViewerInner({ viewer }: { viewer: ViewerState }) {
           className="viewer-stage"
           style={{ y, scale }}
           drag
+          dragControls={dragControls}
+          dragListener={false}
           dragDirectionLock
           dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
           dragElastic={{ left: 0.35, right: 0.35, top: 0.1, bottom: 0.7 }}
           dragSnapToOrigin
-          onPointerDown={() => (dragged.current = false)}
+          onPointerDown={(e) => {
+            dragged.current = false
+            // Motion's automatic listener would start before React can stop
+            // propagation from a native video control.
+            if ((e.target as Element).closest('video, button')) return
+            dragControls.start(e)
+          }}
           onDragStart={() => (dragged.current = true)}
           onDragEnd={onDragEnd}
           onClick={onStageClick}
@@ -334,8 +343,11 @@ function MediaElement({ item }: { item: ViewerItem }) {
       <video
         src={item.videoURL}
         poster={item.fullSizeURL}
-        autoPlay muted loop playsInline controls
-        onPointerDown={(e) => e.stopPropagation()}
+        autoPlay
+        muted
+        loop
+        playsInline
+        controls
         onClick={(e) => e.stopPropagation()}
       />
     )

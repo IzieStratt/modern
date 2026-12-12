@@ -197,6 +197,12 @@ export function Profile() {
               onAdd={isMe && w === thisWeek ? () => openComposer() : undefined}
             />
           ))}
+          {isMe && weeksQ.isLoading && (
+            <div className="prof-week" aria-label="Loading older weeks">
+              <span className="skel" style={{ width: 160, height: 18, borderRadius: 6, display: 'block', marginBottom: 12 }} />
+              <span className="skel" style={{ width: '70%', height: 176, borderRadius: 12, display: 'block' }} />
+            </div>
+          )}
           {weeksQ.error ? (
             <p className="muted">{errorMessage(weeksQ.error, "Couldn't load week history.")}</p>
           ) : !isMe && !weeksQ.isLoading && (
@@ -284,7 +290,10 @@ function WeekSection({
         {error ? (
           <div className="prof-week-locked">
             {locked ? (
-              <><Icon name="lock" size={18} /> {weekId === currentWeekId() ? 'Post to see this week' : 'This week needs a key'}</>
+              <>
+                <Icon name="lock" size={18} />
+                {!isMe && weekId === currentWeekId() ? 'Post to see this week' : 'This week is locked'}
+              </>
             ) : errorMessage(error, "Couldn't load photos.")}
           </div>
         ) : !items ? (

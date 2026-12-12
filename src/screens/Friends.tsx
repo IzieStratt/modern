@@ -42,14 +42,18 @@ export function Friends() {
   useParamFlag('invite', useCallback(() => setInvite(true), []))
   const searchRef = useRef<HTMLInputElement>(null)
 
+  // Focus only after the search field has mounted, even from Requests.
+  const focusSearch = useRef(false)
+  useParamFlag('search', useCallback(() => {
+    setTab('suggested')
+    if (searchRef.current) searchRef.current.focus()
+    else focusSearch.current = true
+  }, []))
   useEffect(() => {
-    const onFocus = () => {
-      setTab('suggested')
-      requestAnimationFrame(() => searchRef.current?.focus())
-    }
-    window.addEventListener('modern:focus-search', onFocus)
-    return () => window.removeEventListener('modern:focus-search', onFocus)
-  }, [])
+    if (tab !== 'suggested' || !focusSearch.current) return
+    searchRef.current?.focus()
+    focusSearch.current = false
+  }, [tab])
 
   const requestCount = groups.incoming.length
   const finding = tab === 'suggested'
@@ -88,14 +92,23 @@ export function Friends() {
             onKeyDown={(e) => e.key === 'Escape' && (setSearch(''), e.currentTarget.blur())}
           />
           {search ? (
-            <button className="icon-btn sm" onClick={() => { setSearch(''); searchRef.current?.focus() }} aria-label="Clear">
+            <button
+              className="icon-btn sm"
+              onClick={() => {
+                setSearch('')
+                searchRef.current?.focus()
+              }}
+              aria-label="Clear"
+            >
               <Icon name="close" size={16} stroke={2} />
             </button>
           ) : finding && <kbd>/</kbd>}
         </div>
       )}
 
-      {groups.loading ? (
+      {finding ? (
+        q.trim() ? <SearchResults q={q.trim()} byId={groups.byId} /> : <Suggestions />
+      ) : groups.loading ? (
         <SkeletonRows />
       ) : groups.error ? (
         <p className="muted">{errorMessage(groups.error, "Couldn't load friends.")}</p>
@@ -114,7 +127,7 @@ export function Friends() {
             <p className="fr-no-match muted" role="status">No matching friends.</p>
           </div>
         )
-      ) : tab === 'requests' ? (
+      ) : (
         <section>
           {requestCount === 0 ? (
             <p className="muted fr-none">No incoming requests.</p>
@@ -144,10 +157,6 @@ export function Friends() {
             </Link>
           )}
         </section>
-      ) : q.trim() ? (
-        <SearchResults q={q.trim()} byId={groups.byId} />
-      ) : (
-        <Suggestions />
       )}
       <InviteSheet open={invite} onClose={() => setInvite(false)} />
     </div>
@@ -156,7 +165,7 @@ export function Friends() {
 
 function SkeletonRows() {
   return (
-    <div className="row-list">
+    <div className="fr-grid">
       {Array.from({ length: 6 }, (_, i) => (
         <div key={i} className="row">
           <span className="skel" style={{ width: 44, height: 44, borderRadius: 99 }} />

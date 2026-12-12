@@ -22,9 +22,9 @@
 }
 .viewer-bg img {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: -48px;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
   object-fit: cover;
   filter: blur(48px) saturate(1.3) brightness(0.45);
 }
@@ -262,7 +262,7 @@
   .viewer-stage {
     padding: 8px 0;
   }
-  .viewer-nav {
+  .viewer-stage:not(:has(video)) .viewer-nav {
     display: none;
   }
   .viewer-media img,
