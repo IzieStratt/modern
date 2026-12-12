@@ -1,11 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
 import { Thumb } from '../components/Thumb'
 import { WeekStrip, type StripItem } from '../components/WeekStrip'
 import { markWeekSeen } from '../data/api'
+import type { FeedEntry } from '../data/feed'
 import {
   seenKey,
   useFeed,
@@ -15,7 +16,6 @@ import {
   useUid,
   useUser,
   useWeekMedia,
-  type FeedEntry,
 } from '../data/hooks'
 import type { MediaDoc } from '../data/types'
 import { toast, useUI } from '../lib/ui'
@@ -72,29 +72,26 @@ export function Home() {
   const lockedAny = entries.some((e) => e.locked)
 
   const markedRef = useRef(new Set<string>())
-  const openFriend = useCallback(
-    (i: number) => {
-      const viewable = entries.filter((e) => !e.locked && e.items.length)
-      const entry = viewable[i]
-      if (!entry) return
-      const t = uid ? (seen?.[seenKey(weekId, uid, entry.uid)] ?? 0) : 0
-      const firstUnseen = entry.items.findIndex((m) => (m.uploadedAt ?? 0) > t)
-      openViewer({
-        items: entry.items,
-        index: firstUnseen > 0 ? firstUnseen : 0,
-        context: `Week ${weekNumber(weekId)}`,
-        onShow: () => {
-          const latest = entry.items.reduce((m, x) => Math.max(m, Number(x.uploadedAt) || 0), 0)
-          const k = `${weekId}:${entry.uid}:${latest}`
-          if (markedRef.current.has(k)) return
-          markedRef.current.add(k)
-          markWeekSeen(weekId, entry.uid).catch(() => {})
-        },
-        onEnd: viewable[i + 1] ? () => openFriend(i + 1) : undefined,
-      })
-    },
-    [entries, openViewer, seen, uid, weekId],
-  )
+  // Locked entries are sorted last, so the index stays the same through
+  // the playable part of this snapshot even as seen state updates.
+  function openFriend(i: number) {
+    const entry = entries[i]
+    if (!entry || entry.locked) return
+    const t = uid ? (seen?.[seenKey(weekId, uid, entry.uid)] ?? 0) : 0
+    const firstUnseen = entry.items.findIndex((m) => (m.uploadedAt ?? 0) > t)
+    openViewer({
+      items: entry.items,
+      index: firstUnseen > 0 ? firstUnseen : 0,
+      context: `Week ${weekNumber(weekId)}`,
+      onShow: () => {
+        const k = `${weekId}:${entry.uid}:${entry.latest}`
+        if (markedRef.current.has(k)) return
+        markedRef.current.add(k)
+        markWeekSeen(weekId, entry.uid).catch(() => {})
+      },
+      onEnd: entries[i + 1] && !entries[i + 1].locked ? () => openFriend(i + 1) : undefined,
+    })
+  }
 
   const go = (delta: number) => {
     const next = shiftWeek(weekId, delta)
@@ -112,8 +109,6 @@ export function Home() {
     window.addEventListener('modern:week', onWeek)
     return () => window.removeEventListener('modern:week', onWeek)
   }, [])
-
-  const viewable = entries.filter((e) => !e.locked && e.items.length)
 
   return (
     <div className="page-wrap wide home">
@@ -174,6 +169,7 @@ export function Home() {
           </div>
         ) : (
           <WeekStrip
+            key={weekId}
             items={toStrip(mine ?? [])}
             size="lg"
             onOpen={(i) => openViewer({ items: mine ?? [], index: i, context: `Week ${weekNumber(weekId)}` })}
@@ -202,7 +198,7 @@ export function Home() {
       <section className="home-feed">
         {feedLoading && entries.length === 0 ? (
           <div className="home-grid">
-            {Array.from({ length: 4 }, (_, i) => (
+            {Array.from({ length: 10 }, (_, i) => (
               <div key={i} className="fcard">
                 <div className="fcard-who">
                   <span className="skel" style={{ width: 28, height: 28, borderRadius: 99 }} />
@@ -228,21 +224,18 @@ export function Home() {
             )}
           </div>
         ) : (
-          <motion.div className="home-grid" layout>
-            <AnimatePresence>
-              {entries.map((e, i) => (
-                <FriendCard
-                  key={e.uid}
-                  entry={e}
-                  unseen={e.unseen}
-                  index={i}
-                  onOpen={() => openFriend(viewable.findIndex((v) => v.uid === e.uid))}
-                  needsKey={!isCurrent}
-                  onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
-                />
-              ))}
-            </AnimatePresence>
-          </motion.div>
+          <div className="home-grid" key={weekId}>
+            {entries.map((e, i) => (
+              <FriendCard
+                key={e.uid}
+                entry={e}
+                unseen={e.unseen}
+                onOpen={() => openFriend(i)}
+                needsKey={!isCurrent}
+                onLocked={() => (isCurrent ? openComposer() : toast('Older weeks need a key from this friend.'))}
+              />
+            ))}
+          </div>
         )}
         {mutedCount > 0 && (
           <p className="home-muted">
@@ -257,7 +250,6 @@ export function Home() {
 function FriendCard({
   entry,
   unseen,
-  index,
   onOpen,
   onLocked,
   needsKey,
@@ -265,24 +257,19 @@ function FriendCard({
   needsKey?: boolean
   entry: FeedEntry
   unseen: number
-  index: number
   onOpen: () => void
   onLocked: () => void
 }) {
   const { data: user } = useUser(entry.uid)
   const items = entry.items
   const [scrub, setScrub] = useState<number | null>(null)
-  const cover = items.length ? items[scrub ?? items.length - 1] : null
+  const active = scrub !== null && scrub < items.length ? scrub : items.length - 1
+  const cover = items[active]
+  const ticks = items.slice(0, 24)
+  const activeTick = items.length > 24 ? Math.floor((active * ticks.length) / items.length) : active
 
   return (
-    <motion.div
-      className="fcard"
-      layout
-      initial={{ opacity: 0, y: 24, scale: 0.96 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      transition={{ delay: Math.min(index, 12) * 0.04, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-    >
+    <div className="fcard">
       <Link to={`/u/${entry.uid}`} className="fcard-who">
         <Avatar user={user} size={28} />
         <span>{user?.username ?? ''}</span>
@@ -320,34 +307,16 @@ function FriendCard({
           </span>
         ) : (
           <>
-            <AnimatePresence initial={false}>
-              <motion.span
-                key={cover?.id}
-                className="fcard-img"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: scrub === null ? 0.4 : 0.12 }}
-              >
-                <Thumb src={cover?.fullSizeURL} />
-              </motion.span>
-            </AnimatePresence>
+            <Thumb src={cover?.fullSizeURL} className="fcard-img" />
             {items.length > 1 && (
               <span className="fcard-ticks">
-                {items.slice(0, 24).map((m, i) => (
-                  <i key={m.id} className={i === (scrub ?? items.length - 1) ? 'on' : ''} />
+                {ticks.map((m, i) => (
+                  <i key={m.id} className={i === activeTick ? 'on' : ''} />
                 ))}
               </span>
             )}
             {unseen > 0 && (
-              <motion.span
-                className="badge-new fcard-badge"
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: 'spring', stiffness: 500, damping: 20, delay: 0.2 }}
-              >
-                {unseen} new
-              </motion.span>
+              <span className="badge-new fcard-badge">{unseen} new</span>
             )}
             <span className="fcard-count">
               {items.length} {items.length === 1 ? 'photo' : 'photos'}
@@ -355,7 +324,7 @@ function FriendCard({
           </>
         )}
       </motion.button>
-    </motion.div>
+    </div>
   )
 }
 

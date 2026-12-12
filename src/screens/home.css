@@ -21,7 +21,7 @@
   display: flex;
   gap: 4px;
 }
-.home-mobile-only {
+.home-head-actions .home-mobile-only {
   display: none;
 }
 .home-range {
@@ -130,7 +130,7 @@
 /* Friend cards */
 .home-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 28px 20px;
 }
 .fcard {
@@ -154,6 +154,7 @@
   white-space: nowrap;
 }
 .fcard-card {
+  width: 100%;
   position: relative;
   aspect-ratio: 2 / 3;
   border-radius: var(--r-card);
@@ -254,20 +255,37 @@
 }
 
 @media (max-width: 720px) {
-  .home-mobile-only {
+  .home-head-actions .home-mobile-only {
     display: inline-grid;
   }
   .home-title {
     font-size: 46px;
   }
+  .home-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    row-gap: 4px;
+  }
+  .home-title-row {
+    display: contents;
+  }
   .home-weeknav {
-    display: none;
+    grid-area: 2 / 2;
+    margin: 0;
+  }
+  .home-range {
+    grid-area: 2 / 1;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-top: 0;
   }
   /* phone: horizontal carousel like the app */
   .home-grid {
     display: flex;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
+    scroll-padding-inline: 16px;
     gap: 16px;
     margin: 0 -16px;
     padding: 0 16px;

@@ -12,7 +12,9 @@ export function useDragScroll<T extends HTMLElement>() {
   const update = useCallback(() => {
     const el = ref.current
     if (!el) return
-    setEdges({ start: el.scrollLeft <= 2, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 2 })
+    const start = el.scrollLeft <= 2
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2
+    setEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
   }, [])
 
   useEffect(() => {
@@ -36,6 +38,7 @@ export function useDragScroll<T extends HTMLElement>() {
       lastT = performance.now()
       vel = 0
       cancelAnimationFrame(raf)
+      el.style.scrollSnapType = ''
     }
     const onMove = (e: PointerEvent) => {
       if (!down) return
@@ -63,6 +66,10 @@ export function useDragScroll<T extends HTMLElement>() {
         el.releasePointerCapture(e.pointerId)
       } catch {
         /* ignore */
+      }
+      if (performance.now() - lastT > 80 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        el.style.scrollSnapType = ''
+        return
       }
       let v = -vel * 16
       const step = () => {
@@ -103,7 +110,7 @@ export function useDragScroll<T extends HTMLElement>() {
   const scrollBy = useCallback((dir: 1 | -1) => {
     const el = ref.current
     if (!el) return
-    el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' })
+    el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [])
 
   return { ref, edges, scrollBy, update }

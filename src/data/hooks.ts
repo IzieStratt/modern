@@ -3,6 +3,7 @@ import { collection, collectionGroup, getCountFromServer, limit, onSnapshot, ord
 import { useEffect, useMemo, useState } from 'react'
 import { auth, db } from '../lib/firebase'
 import { profileWeeks, type MediaRef, feedbackBase, likeDocPath } from './api'
+import { batchFeed, pendingFeed } from './feed'
 import { useLiveDoc, useLiveQuery, useRetryToken } from './live'
 import type {
   ActivityDoc,
@@ -339,35 +340,28 @@ export function useLastMessage(id: string | null | undefined) {
 
 // ───────────── Feed (many friends' week media at once) ─────────────
 
-export type FeedEntry = { uid: string; items: MediaDoc[]; locked: boolean; loading: boolean }
-
 /**
  * Live media for `weekId` from each of `uids`. Friends' weeks can be locked
  * ("post to see") — the backend then rejects the read and we flag `locked`.
  */
 export function useFeed(uids: string[], weekId: string) {
-  const [state, setState] = useState<Record<string, FeedEntry>>({})
   const key = uids.slice().sort().join(',')
   const retry = useRetryToken()
+  const initial = useMemo(() => ({ weekId, entries: pendingFeed(key ? key.split(',') : []) }), [key, weekId])
+  const [state, setState] = useState({ initial, entries: initial.entries })
   useEffect(() => {
-    const ids = key ? key.split(',') : []
-    setState(Object.fromEntries(ids.map((uid) => [uid, { uid, items: [], locked: false, loading: true }])))
-    const unsubs = ids.map((uid) =>
+    const { receive, cancel } = batchFeed(initial.entries, (entries) => setState({ initial, entries }))
+    const unsubs = Object.keys(initial.entries).map((uid) =>
       onSnapshot(
         query(collection(db, `users/${uid}/media/${weekId}/items`), orderBy('createdAt', 'asc')),
-        (snap) =>
-          setState((s) => ({
-            ...s,
-            [uid]: { uid, items: withWeek(weekId)(snap), locked: false, loading: false },
-          })),
-        (err) =>
-          setState((s) => ({
-            ...s,
-            [uid]: { uid, items: [], locked: err.code === 'permission-denied', loading: false },
-          })),
+        (snap) => receive(uid, withWeek(weekId)(snap), false),
+        (err) => receive(uid, [], err.code === 'permission-denied'),
       ),
     )
-    return () => unsubs.forEach((u) => u())
-  }, [key, weekId, retry])
-  return state
+    return () => {
+      cancel()
+      unsubs.forEach((u) => u())
+    }
+  }, [initial, weekId, retry])
+  return state.initial === initial ? state.entries : initial.entries
 }

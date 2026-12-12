@@ -79,6 +79,17 @@ export function shiftWeek(id: WeekId, delta: number): WeekId {
   return weekIdOf(new Date(s.getFullYear(), s.getMonth(), s.getDate() + delta * 7 + 3))
 }
 
+/** A friend's profile index may omit even weeks that are visible in the feed.
+ * Include the four recent weeks, relying on the same per-week permissions. */
+export function profileWeekIds(index: WeekId[] = [], current: WeekId, isMe: boolean) {
+  const ids = new Set(index)
+  ids.add(current)
+  if (!isMe) {
+    for (let i = 1; i < 4; i++) ids.add(shiftWeek(current, -i))
+  }
+  return [...ids].sort().reverse()
+}
+
 export function weeksBetween(a: WeekId, b: WeekId) {
   return Math.round((weekStart(b).getTime() - weekStart(a).getTime()) / (7 * 86400000))
 }
