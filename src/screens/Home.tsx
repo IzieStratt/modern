@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Avatar } from '../components/Avatar'
 import { Icon } from '../components/Icon'
@@ -295,13 +295,8 @@ function FriendCard({
 }) {
   const { data: user } = useUser(entry.uid)
   const items = entry.items
-  const [scrub, setScrub] = useState<number | null>(null)
   // Show the first photo still to see, like where the viewer opens; once all are seen, the latest.
-  const resting = firstUnseen >= 0 && firstUnseen < items.length ? firstUnseen : items.length - 1
-  const active = scrub !== null && scrub < items.length ? scrub : resting
-  const cover = items[active]
-  const ticks = items.slice(0, 24)
-  const activeTick = items.length > 24 ? Math.floor((active * ticks.length) / items.length) : active
+  const cover = items[firstUnseen >= 0 && firstUnseen < items.length ? firstUnseen : items.length - 1]
 
   return (
     <div className="fcard">
@@ -315,13 +310,6 @@ function FriendCard({
         whileHover={{ y: -4 }}
         whileTap={{ scale: 0.97 }}
         transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-        onPointerMove={(e) => {
-          if (e.pointerType !== 'mouse' || items.length < 2) return
-          const r = e.currentTarget.getBoundingClientRect()
-          const f = Math.min(0.999, Math.max(0, (e.clientX - r.left) / r.width))
-          setScrub(Math.floor(f * items.length))
-        }}
-        onPointerLeave={() => setScrub(null)}
         aria-label={entry.locked ? `${user?.username}'s week is locked` : `Open ${user?.username}'s week`}
       >
         {entry.locked ? (
@@ -343,13 +331,6 @@ function FriendCard({
         ) : (
           <>
             <Thumb src={cover?.fullSizeURL} className="fcard-img" />
-            {items.length > 1 && (
-              <span className="fcard-ticks">
-                {ticks.map((m, i) => (
-                  <i key={m.id} className={i === activeTick ? 'on' : ''} />
-                ))}
-              </span>
-            )}
             {unseen > 0 && (
               <span className="badge-new fcard-badge">{unseen} new</span>
             )}
