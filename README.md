@@ -35,14 +35,26 @@ npm install
 npm run dev
 ```
 
+## Configure
+
+The backend's keys aren't in this repo. Copy `.env.example` to `.env` and fill in:
+
+- `VITE_FIREBASE_API_KEY`: the web API key of the backend's Firebase project.
+- `VITE_ALGOLIA_APP_ID` and `VITE_ALGOLIA_KEY`: the app ID and search-only key for its Algolia user
+  search.
+
+These are client keys, and the official apps ship with them, so you'll need to find them yourself.
+Without them the app shows a "Missing build settings" page instead of loading.
+
 ## Deploy
 
 `npm run build` writes a static site to `dist/`, including a `404.html` copy of `index.html` so deep
 links work on hosts without rewrites.
 
 - **GitHub Pages:** enable Pages → "GitHub Actions" in the repo settings; `.github/workflows/pages.yml`
-  builds with `VITE_BASE=/<repo>/` and deploys on every push to `main`.
+  builds with `VITE_BASE=/<repo>/` and deploys on every push to `main`. Add the three keys above as
+  repository secrets (Settings → Secrets and variables → Actions) with the same names.
 - **Anywhere else** (Netlify, Cloudflare Pages, S3, nginx…): upload `dist/`. Set `VITE_BASE` if it's
   not served from the domain root.
 
-Optional build-time overrides are listed in `.env.example`.
+All build-time settings are listed in `.env.example`.

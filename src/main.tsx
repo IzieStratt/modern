@@ -1,21 +1,28 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { MotionConfig } from 'motion/react'
-import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter } from 'react-router'
-import App from './App'
-import { queryClient } from './data/client'
 import './lib/theme'
 import './styles/global.css'
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-        <MotionConfig reducedMotion="user">
-          <App />
-        </MotionConfig>
-      </BrowserRouter>
-    </QueryClientProvider>
-  </StrictMode>,
-)
+// Keys for the backend aren't in the repo; they're set at build time (see .env.example).
+const REQUIRED_ENV = ['VITE_FIREBASE_API_KEY', 'VITE_ALGOLIA_APP_ID', 'VITE_ALGOLIA_KEY']
+const missing = REQUIRED_ENV.filter((name) => !import.meta.env[name])
+const root = createRoot(document.getElementById('root')!)
+
+if (missing.length) {
+  // Firebase throws on a missing key, so the app is only loaded once they're all set.
+  root.render(
+    <main style={{ maxWidth: 520, margin: '15vh auto', padding: 24, lineHeight: 1.5 }}>
+      <h1 style={{ fontSize: 22 }}>Missing build settings</h1>
+      <p>
+        Set {missing.map((name, i) => (
+          <span key={name}>
+            {i ? ', ' : ''}
+            <code>{name}</code>
+          </span>
+        ))}{' '}
+        when building. Copy <code>.env.example</code> to <code>.env</code> and fill it in; the README explains where the values come from.
+      </p>
+    </main>,
+  )
+} else {
+  void import('./Root').then(({ default: Root }) => root.render(<Root />))
+}

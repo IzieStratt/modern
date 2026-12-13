@@ -14,10 +14,10 @@ import {
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import { getStorage } from 'firebase/storage'
 
-// Public client config for the backend's Firebase project. These values ship inside
-// the mobile apps and are not secrets; access is enforced by Firebase rules.
+// Client config for the backend's Firebase project. The API key isn't in the repo: set it at
+// build time (see .env.example). main.tsx checks it's there before loading the app.
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY ?? 'REMOVED_FIREBASE_API_KEY',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: 'retro-media.firebaseapp.com',
   projectId: 'retro-media',
   storageBucket: 'retro-media-multi',

@@ -28,6 +28,10 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # Repo secrets (Settings → Secrets and variables → Actions); see .env.example.
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_ALGOLIA_APP_ID: ${{ secrets.VITE_ALGOLIA_APP_ID }}
+          VITE_ALGOLIA_KEY: ${{ secrets.VITE_ALGOLIA_KEY }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

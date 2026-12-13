@@ -115,10 +115,10 @@ export async function getMutualFriends(uid: string): Promise<string[]> {
   return res?.mutualIds ?? []
 }
 
-// ───────────────────────── Search (Algolia, public search-only key) ─────────────────────────
+// ───────────────────────── Search (Algolia, search-only key set at build time) ─────────────────────────
 
-const ALGOLIA_APP = 'REMOVED_ALGOLIA_APP_ID'
-const ALGOLIA_KEY = import.meta.env.VITE_ALGOLIA_KEY ?? 'REMOVED_ALGOLIA_KEY'
+const ALGOLIA_APP: string = import.meta.env.VITE_ALGOLIA_APP_ID
+const ALGOLIA_KEY: string = import.meta.env.VITE_ALGOLIA_KEY
 
 export type SearchHit = { objectID: string; username?: string; fullName?: string; profilePhotoURL?: string }
 
